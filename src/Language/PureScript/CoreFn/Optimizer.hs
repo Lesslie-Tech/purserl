@@ -315,7 +315,6 @@ expandRecordOps = traverse goBind
     trivial = \case
       Var {} -> True
       Abs {} -> True
-      Literal _ (ArrayLiteral _) -> False
       Literal _ (ListLiteral _) -> False
       Literal _ (ObjectLiteral _) -> False
       Literal {} -> True
@@ -602,7 +601,6 @@ monadMethods =
          | (inst, target) <-
              [ (qualified "List" "functorList", qualified "List" "map"),
                (qualified "Map" "functorMap", qualified "Map" "map"),
-               (C.I_functorArray, C.I_arrayMap),
                (qualified "Kanon.Sql" "functorSql", qualified "Kanon.Sql" "map"),
                (qualified "Vstate" "functorVstate", qualified "Vstate" "map"),
                (qualified "Dubra.Check" "functorCheck", qualified "Dubra.Check" "map")
@@ -638,15 +636,12 @@ optimizeDataFunctionApply modu e =
       | Just target <- Map.lookup inst functorMaps,
         allowedIn target -> App a (App a (Var a target) f) xs
 -- {-
-    (App a (Var b fn) (Var c impl)) | C.I_map <- fn, C.I_functorArray <- impl -> Var a C.I_arrayMap
     (App a (Var b fn) (Var c impl)) | C.I_map <- fn, C.I_functorMaybe <- impl -> Var a C.I_maybeMap
     (App a (Var b fn) (Var c impl)) | C.I_map <- fn, C.I_functorEither <- impl -> Var a C.I_eitherMap
     -- (App a (Var b fn) (Var c impl)) | C.I_map <- fn, C.I_functorList <- impl -> Var a C.I_listMap -- TODO[drathier]: impl is typeclassy; reimplement without type class or we'll get an inf loop here
     -- (App a (Var b fn) (Var c impl)) | C.I_map <- fn, C.I_functorEffect <- impl -> Var a C.I_eMap -- TODO[drathier]: implementation in E.purs is just Functor.map, so inf loop if we do this rewrite. Effect.purs doesn't expose the function. UnsafePerformEffect doesn't seem pretty enough. Implement it in FFI instead.
 
     -- TODO[drathier]: Bind takes two args at once sometimes, so blocked on another stab at the exact-call optimization
-    -- -- (control_bind@ps:bind((control_bind@ps:bindArray())))
-    -- (App a (Var b fn) (Var c impl)) | C.I_bind <- fn, C.I_bindArray <- impl -> Var a C.I_arrayBind
     -- -- (control_bind@ps:bind((maybe@ps:bindMaybe())))
     -- (App a (Var b fn) (Var c impl)) | C.I_bind <- fn, C.I_bindMaybe <- impl -> Var a C.I_bindMaybe
     -- -- (control_bind@ps:bind((either@ps:bindEither())))
@@ -657,8 +652,6 @@ optimizeDataFunctionApply modu e =
 
 
 
-    -- (control_applicative@ps:pure((control_applicative@ps:applicativeArray())))
-    (App a (Var b fn) (Var c impl)) | C.I_pure <- fn, C.I_applicativeArray <- impl -> Var a C.I_arrayPure
     (App a (Var b fn) (Var c impl)) | C.I_pure <- fn, C.I_applicativeMaybe <- impl -> Var a C.I_maybePure
     (App a (Var b fn) (Var c impl)) | C.I_pure <- fn, C.I_applicativeEither <- impl -> Var a C.I_eitherPure
     -- (control_applicative@ps:pure((effect@ps:applicativeEffect())))
@@ -887,8 +880,6 @@ renameIdentsAndVars modu topLevelFunctions bind =
           pure $ CharLiteral c
         BooleanLiteral b ->
           pure $ BooleanLiteral b
-        ArrayLiteral xs ->
-          ArrayLiteral <$> traverse goExpr xs
         ListLiteral xs ->
           ListLiteral <$> traverse goExpr xs
         ObjectLiteral fields ->
@@ -906,8 +897,6 @@ renameIdentsAndVars modu topLevelFunctions bind =
           pure $ CharLiteral c
         BooleanLiteral b ->
           pure $ BooleanLiteral b
-        ArrayLiteral xs ->
-          ArrayLiteral <$> traverse goBinder xs
         ListLiteral xs ->
           ListLiteral <$> traverse goBinder xs
         ObjectLiteral fields ->

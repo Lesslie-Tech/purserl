@@ -11,7 +11,7 @@ specific downstream project, referred to in this skill as **the target
 project** — it is fine for *this skill file* to name it explicitly (it's
 tooling documentation, not the fork's own source), but the fork's own source
 files (`Inliner.hs`, `Optimizer.hs`, comments, identifiers, etc.) must never
-name it. Keep comments generic there ("local Array/List modules", not a
+name it. Keep comments generic there ("local List/Map modules", not a
 project name). The target project is `../pay-backend` relative to this repo's
 usual checkout location — confirm the actual path with the user if it isn't
 there.
@@ -22,7 +22,7 @@ Follow these steps in order for each new/ported rule.
 
 The target project vendors its own base-like modules under its own `lib/`
 directory rather than resolving packages normally. Before assuming a call is
-`Data.Array`/`Data.List`/etc., check `lib/<Module>.purs`'s `foreign import`
+`Data.List`/`Data.Map`/etc., check `lib/<Module>.purs`'s `foreign import`
 and the matching `lib/<Module>.erl` for the real implementation.
 
 ## 2. Determine the real Erlang module atom
@@ -30,8 +30,8 @@ and the matching `lib/<Module>.erl` for the real implementation.
 Check the target project's own compiled output at
 `output/<Module>/<atom>.erl` rather than guessing the name-mangling.
 Convention: dots → underscores, first letter lowercased, camelCase preserved,
-`@ps` suffix (e.g. `Array` → `array@ps`, `Data.Array` → `data_array@ps`,
-`NonEmptyArray` → `nonEmptyArray@ps`).
+`@ps` suffix (e.g. `List` → `list@ps`, `Data.List` → `data_list@ps`,
+`NonEmptyList` → `nonEmptyList@ps`).
 
 ## 3. Check `CoreFn/Optimizer.hs` first
 
@@ -57,14 +57,11 @@ pattern for new rules instead of reinventing it.
 
 ## 5. Constant-folding a literal argument
 
-To fold when an argument is a literal (e.g. an array), match the literal AST
-constructor directly (`EArrayLiteral es`) — PureScript literals compile
-straight to that node. Don't be misled by how the pretty-printer renders a
-node (e.g. `EArrayLiteral es` prints as `array:from_list([es...])`,
-`Pretty.hs:121-125`) into thinking there's an intermediate call to match
-against, or into "folding" a case that would render identically either way
-(no actual optimization, just a no-op rewrite — check the pretty-printer
-before assuming a fold is worthwhile).
+To fold when an argument is a literal (e.g. a list), match the literal AST
+constructor directly (`EListLiteral es`) — PureScript literals compile
+straight to that node. Check how the pretty-printer renders a node before
+assuming a fold is worthwhile: a rewrite that would render identically either
+way is a no-op.
 
 ## 6. Verify by hand
 

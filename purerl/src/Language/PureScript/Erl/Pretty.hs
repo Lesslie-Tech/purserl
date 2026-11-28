@@ -167,7 +167,6 @@ binOpRank op = case op of
   OrElse -> 8
 
   BinaryConcat -> 9
-  ArrayConcat -> 9
   FRemainder -> 9
 
 unaryText :: UnaryOperator -> Builder
@@ -202,10 +201,9 @@ binOpText op = case op of
   ShiftRight -> "bsr"
   ListConcat -> "++"
   ListSubtract -> "--"
-  -- BinaryConcat/ArrayConcat/FRemainder have their own templates in
+  -- BinaryConcat/FRemainder have their own templates in
   -- `render`'s EBinary case and never reach this function.
   BinaryConcat -> internalErrorText
-  ArrayConcat -> internalErrorText
   FRemainder -> internalErrorText
   where
     internalErrorText = error "binOpText: operator has a bespoke template"
@@ -252,7 +250,6 @@ renderBinary ind op l r =
       rgt = renderBinRight ind op r
   in case op of
        BinaryConcat -> "<< <<" <> renderBinSegmentValue ind l <> "/binary>>/binary, <<" <> renderBinSegmentValue ind r <> "/binary>> /binary>>"
-       ArrayConcat -> "(data_semigroup@foreign:concatArray(" <> lft <> "," <> rgt <> "))"
        FRemainder -> "(math@foreign:remainder(" <> lft <> "," <> rgt <> "))"
        _ -> "(" <> lft <> " " <> binOpText op <> " " <> rgt <> ")"
 
@@ -263,7 +260,7 @@ renderBinary ind op l r =
 -- entries are tried first, every EApp is actually dispatched through the
 -- *second* copy. That copy's "fits without an extra paren" fallback range
 -- covers everything in front of it in the table, i.e. every real operator
--- rank (1-8) except the trailing BinaryConcat\/ArrayConcat\/FRemainder group
+-- rank (1-8) except the trailing BinaryConcat\/FRemainder group
 -- (rank 9) -- not just application/literals as the first copy alone would
 -- suggest. Hand-verified against the previous implementation's output.
 renderCallee :: Int -> Erl -> Builder
@@ -318,7 +315,6 @@ render ind = go
   go (EMapUpdate e elts) =
     "(" <> go e <> ")" <> "#{" <> mintercalate ", " (map (\(k, ee) -> B.fromText (runAtom k) <> "=>" <> go ee) elts) <> "}"
 
-  go (EArrayLiteral es) = "array:from_list([" <> commaSep ind es <> "])"
 
   go (EListLiteral es) = "[" <> commaSep ind es <> "]"
 

@@ -383,12 +383,11 @@ tyInt = srcTypeConstructor C.Int
 tyBoolean :: SourceType
 tyBoolean = srcTypeConstructor C.Boolean
 
--- | Type constructor for arrays
-tyArray :: SourceType
-tyArray = srcTypeConstructor C.Array
+-- | The type of native Erlang lists (the project's @List@ module), which the
+-- list literal @[..]@ denotes.
+tyList :: SourceType
+tyList = srcTypeConstructor qnList
 
--- | The type of native Erlang lists (the project's @List@ module), which an
--- array literal can also denote.
 qnList, qnMap :: Qualified (ProperName 'TypeName)
 qnList = Qualified (ByModuleName (ModuleName "List")) (ProperName "List")
 qnMap = Qualified (ByModuleName (ModuleName "Map")) (ProperName "Map")
@@ -431,7 +430,6 @@ primTypes =
     , (C.Symbol,                       (kindType, ExternData []))
     , (C.Row,                          (kindType -:> kindType, ExternData [Phantom]))
     , (C.Function,                     (kindType -:> kindType -:> kindType, ExternData [Representational, Representational]))
-    , (C.Array,                        (kindType -:> kindType, ExternData [Representational]))
     , (C.Record,                       (kindRow kindType -:> kindType, ExternData [Representational]))
     , (C.String,                       (kindType, ExternData []))
     , (C.Char,                         (kindType, ExternData []))

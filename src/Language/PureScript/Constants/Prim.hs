@@ -11,9 +11,6 @@ pattern M_Prim = ModuleName "Prim"
 pattern Partial :: Qualified (ProperName 'ClassName)
 pattern Partial = Qualified (ByModuleName (ModuleName "Prim")) (ProperName "Partial")
 
-pattern Array :: Qualified (ProperName 'TypeName)
-pattern Array = Qualified (ByModuleName (ModuleName "Prim")) (ProperName "Array")
-
 pattern Boolean :: Qualified (ProperName 'TypeName)
 pattern Boolean = Qualified (ByModuleName (ModuleName "Prim")) (ProperName "Boolean")
 

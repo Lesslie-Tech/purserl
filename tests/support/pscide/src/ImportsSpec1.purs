@@ -17,7 +17,7 @@ exportedFunction x = x
 
 type MyType = String
 
-type MyParamType a = Array a
+type MyParamType a = Function a a
 
 newtype MyNewtype = MyNewtype String
 

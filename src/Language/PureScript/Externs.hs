@@ -699,7 +699,6 @@ instance ToCS a () => ToCS (Literal a) () where
       StringLiteral _ -> pure ()
       CharLiteral _ -> pure ()
       BooleanLiteral _ -> pure ()
-      ArrayLiteral arr -> traverse_ toCS arr
       ListLiteral arr -> traverse_ toCS arr
       ObjectLiteral obj -> traverse_ (traverse_ toCS) obj
 

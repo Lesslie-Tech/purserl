@@ -94,8 +94,6 @@ data Erl
 
   | EMapLiteral [(Atom, Erl)]
 
-  | EArrayLiteral [Erl]
-
   -- | The keys are literals or bound variables.
   | EMapPattern [(Erl, Erl)]
 
@@ -357,10 +355,6 @@ data BinaryOperator
   --
   | BinaryConcat
   -- |
-  -- Array concatenation (data_semigroup@foreign:concatArray(A,B))
-  --
-  | ArrayConcat
-  -- |
   -- List subtraction (--)
   --
   | ListSubtract
@@ -426,7 +420,6 @@ everywhereOnErl f = go
         in f (if same e e' && same es es' then erl else EApp meta e' es')
       EBlock es -> let !es' = mapShared go es in f (if same es es' then erl else EBlock es')
       ETupleLiteral es -> let !es' = mapShared go es in f (if same es es' then erl else ETupleLiteral es')
-      EArrayLiteral es -> let !es' = mapShared go es in f (if same es es' then erl else EArrayLiteral es')
       EMapLiteral bs -> let !b' = binds bs in f (if same bs b' then erl else EMapLiteral b')
       EMapPattern bs -> let !b' = mapShared (\p@(k, e) -> let !k' = go k; !e' = go e in if same k k' && same e e' then p else (k', e')) bs in f (if same bs b' then erl else EMapPattern b')
       EMapUpdate e bs ->
@@ -485,7 +478,6 @@ everywhereOnErlTopDownM f = f >=> go
   go (EApp meta e es) = EApp meta <$> f' e <*> traverse f' es
   go (EBlock es) = EBlock <$> traverse f' es
   go (ETupleLiteral es) = ETupleLiteral <$> traverse f' es
-  go (EArrayLiteral es) = EArrayLiteral <$> traverse f' es
   go (EMapLiteral binds) = EMapLiteral <$> fargs binds
   go (EMapPattern binds) = EMapPattern <$> traverse (\(k, e) -> (,) <$> f' k <*> f' e) binds
   go (EMapUpdate e binds) = EMapUpdate <$> f' e <*> fargs binds
@@ -513,7 +505,6 @@ everything (<>.) f = go
   go e0@(EApp _ e es) = foldl (<>.) (f e0 <>. go e) (map go es)
   go e0@(EBlock es) = foldl (<>.) (f e0) (map go es)
   go e0@(ETupleLiteral es) = foldl (<>.) (f e0) (map go es)
-  go e0@(EArrayLiteral es) = foldl (<>.) (f e0) (map go es)
   go e0@(EMapLiteral binds) = foldl (<>.) (f e0) (map (go . snd) binds)
   go e0@(EMapPattern binds) = foldl (<>.) (f e0) (concatMap (\(k, e) -> [go k, go e]) binds)
   go e0@(EMapUpdate e binds) = foldl (<>.) (f e0 <>. go e) (map (go . snd) binds)

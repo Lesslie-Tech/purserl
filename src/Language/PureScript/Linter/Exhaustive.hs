@@ -199,7 +199,6 @@ seqCases env mn row alt =
 binderChildren :: Binder -> [Binder]
 binderChildren = \case
   LiteralBinder _ lit -> case lit of
-    ArrayLiteral bs -> bs
     ListLiteral bs -> bs
     ObjectLiteral bs -> map snd bs
     _ -> []
@@ -218,12 +217,6 @@ binderChildren = \case
 --
 anyBinder :: (Binder -> Bool) -> Binder -> Bool
 anyBinder p b = p b || any (anyBinder p) (binderChildren b)
-
--- |
--- Whether a binder has a cons pattern somewhere in it.
---
-containsCons :: Binder -> Bool
-containsCons = anyBinder (\case ConsBinder{} -> True; _ -> False)
 
 -- |
 -- Whether a binder has a string prefix or map pattern somewhere in it.
@@ -297,22 +290,6 @@ subsumes general specific = go (normalize general) (normalize specific)
     p' <- decodeString p
     s' <- decodeString s
     mkString <$> T.stripPrefix p' s'
-
--- |
--- The checker runs before type inference, so it can't tell a list literal
--- from an array literal. When a case has a cons pattern somewhere, its array
--- literal patterns are checked as list patterns. That is also right for an
--- array, since no array literal covers all lengths.
---
-asLists :: [CaseAlternative] -> [CaseAlternative]
-asLists cas
-  | any (any containsCons . caseAlternativeBinders) cas = map listify cas
-  | otherwise = cas
-  where
-  (_, _, promote) = everywhereOnValues id id toList
-  toList (LiteralBinder ss (ArrayLiteral bs)) = LiteralBinder ss (ListLiteral bs)
-  toList b = b
-  listify (CaseAlternative bs res) = CaseAlternative (map promote bs) res
 
 -- |
 -- Returns the uncovered set of binders
@@ -640,10 +617,10 @@ checkExhaustiveExpr ss env mn = onExpr'
   onExpr :: Expr -> Check Expr
   onExpr e = case e of
     Case [_] cas
-      | Just result <- checkExhaustiveSingle ss env mn (asLists cas) e ->
+      | Just result <- checkExhaustiveSingle ss env mn cas e ->
           result
     Case es cas ->
-      checkExhaustive ss env mn (length es) (asLists cas) e
+      checkExhaustive ss env mn (length es) cas e
     _ ->
       pure e
 

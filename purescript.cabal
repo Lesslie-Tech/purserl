@@ -337,7 +337,6 @@ library
     Build
     Language.PureScript.Erl.CodeGen
     Language.PureScript.Erl.CodeGen.AST
-    Language.PureScript.Erl.CodeGen.CheckedWrapper
     Language.PureScript.Erl.CodeGen.Common
     Language.PureScript.Erl.CodeGen.Constants
     Language.PureScript.Erl.CodeGen.Constants.PureScriptModules

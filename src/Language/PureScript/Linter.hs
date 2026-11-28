@@ -229,7 +229,7 @@ lintUnused (Module modSS _ mn modDecls exports) =
     go (Do _ es) = doElts es Nothing
     go (Ado _ es v1) = doElts es (Just v1)
 
-    go (Literal _ (ArrayLiteral es)) = mconcat $ map go es
+    go (Literal _ (ListLiteral es)) = mconcat $ map go es
     go (Literal _ (ObjectLiteral oo)) = mconcat $ map (go . snd) oo
 
     go (PositionedValue _ _ v1) = go v1

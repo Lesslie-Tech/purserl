@@ -188,9 +188,6 @@ expr env e0 = do
     Let a bs e1 -> do
       ((bs', e1'), i) <- bindsThen env False (`expr` e1) bs
       pure (Let a bs' e1', i)
-    Literal a (ArrayLiteral xs) -> do
-      (xs', i) <- traverseR (expr env) xs
-      pure (Literal a (ArrayLiteral xs'), i)
     Literal a (ListLiteral xs) -> do
       (xs', i) <- traverseR (expr env) xs
       pure (Literal a (ListLiteral xs'), i)
@@ -345,7 +342,6 @@ shouldFloatExpr = \case
 identsFromBinders :: [Binder a] -> [Ident]
 identsFromBinders = foldMap identsFromBinder where
   identsFromBinder = \case
-    LiteralBinder _ (ArrayLiteral xs)  -> identsFromBinders xs
     LiteralBinder _ (ListLiteral xs)   -> identsFromBinders xs
     LiteralBinder _ (ObjectLiteral xs) -> identsFromBinders (map snd xs)
     VarBinder _ ident                  -> [ident]

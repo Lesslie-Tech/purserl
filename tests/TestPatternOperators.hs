@@ -161,7 +161,7 @@ spec = context "Built-in pattern operators" $ do
     expectError header ["f :: Int -> Int", "f (_ : _) = 1", "f _ = 0"] "Could not match type"
 
   specify "`<>` only matches strings" $
-    expectError header ["f :: Array Int -> Int", "f (\"a\" <> _) = 1", "f _ = 0"] "Could not match type"
+    expectError header ["f :: Int -> Int", "f (\"a\" <> _) = 1", "f _ = 0"] "Could not match type"
 
   specify "`:=` only matches maps, and types the key and value" $ do
     expectError mapHeader ["f :: String -> Int", "f (\"a\" := _) = 1", "f _ = 0"] "Could not match type"

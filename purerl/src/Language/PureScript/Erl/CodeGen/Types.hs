@@ -62,9 +62,6 @@ translateType env = flip runState Map.empty . go
     ty | ty == E.tyString -> pure $ TAlias (Atom Nothing "binary") []
     ty | ty == E.tyBoolean -> pure $ TAlias (Atom Nothing "boolean") []
     (TypeApp _ t1 t2)
-      | t1 == E.tyArray ->
-        TRemote "array" "array" . pure <$> go t2
-    (TypeApp _ t1 t2)
       | t1 == ctorTy EM.erlDataList "List" ->
         TList <$> go t2
     (TypeApp _ (TypeApp _ t t1) t2) | t == ctorTy EM.erlDataMap "Map" -> do

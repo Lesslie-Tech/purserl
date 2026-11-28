@@ -71,27 +71,6 @@ data BindingGroupType
 -- | The result of a successful type check.
 data TypedValue' = TypedValue' Bool Expr SourceType
 
--- | Turn an array literal whose container type resolved to a list into a list literal.
-promoteList :: SourceType -> Expr -> Expr
-promoteList (TypeApp _ (TypeConstructor _ q) _) (Literal ss (ArrayLiteral xs)) | q == qnList = Literal ss (ListLiteral xs)
-promoteList _ e = e
-
--- | Likewise for an array pattern, which is found by its source span.
-promoteBinder :: Substitution -> M.Map SourceSpan SourceType -> Binder -> Binder
-promoteBinder sub containers b@(LiteralBinder ss (ArrayLiteral bs))
-  | Just c <- M.lookup ss containers
-  , TypeConstructor _ q <- substituteType sub c
-  , q == qnList = LiteralBinder ss (ListLiteral bs)
-  | otherwise = b
-promoteBinder _ _ b = b
-
--- | Replace the pending array literal containers, returning the previous ones.
-swapPendingLists :: [(SourceSpan, SourceType)] -> Check [(SourceSpan, SourceType)]
-swapPendingLists new = state $ \st -> (checkPendingLists st, st { checkPendingLists = new })
-
-addPendingList :: SourceSpan -> SourceType -> Check ()
-addPendingList ss c = state $ \st -> ((), st { checkPendingLists = (ss, c) : checkPendingLists st })
-
 addPendingUnitDiscard :: SourceSpan -> SourceType -> Check ()
 addPendingUnitDiscard ss t = state $ \st -> ((), st { checkPendingUnitDiscards = (ss, t) : checkPendingUnitDiscards st })
 
@@ -109,19 +88,6 @@ resolvePendingUnitDiscards = do
       TypeConstructor _ q | q == C.Unit ->
         throwError . errorMessage' ss $ UnnecessaryUnitDiscard
       _ -> pure ()
-
--- | Settle the container of every pending array literal: unresolved ones
--- become arrays, and anything other than an array or list is a type error.
--- Returns the pending containers, which may need promoting.
-resolvePendingLists :: Check [(SourceSpan, SourceType)]
-resolvePendingLists = do
-  pending <- gets checkPendingLists
-  forM_ pending $ \(ss, c) -> do
-    sub <- gets checkSubstitution
-    case substituteType sub c of
-      TypeConstructor _ q | q == qnList -> pure ()
-      _ -> warnAndRethrowWithPositionTC ss $ unifyTypes c tyArray
-  pure pending
 
 -- | Convert an type checked value into an expression.
 tvToExpr :: TypedValue' -> Expr
@@ -141,16 +107,13 @@ typesOf
   -> [((SourceAnn, Ident), Expr)]
   -> Check [((SourceAnn, Ident), (Expr, SourceType))]
 typesOf bindingGroupType moduleName vals = withFreshSubstitution $ do
-    outerPending <- swapPendingLists []
     outerDiscards <- swapPendingUnitDiscards []
     (tys, wInfer) <- capturingSubstitution tidyUp $ do
       (SplitBindingGroup untyped typed dict, w) <- withoutWarnings $ typeDictionaryForBindingGroup (Just moduleName) vals
       ds1 <- parU typed $ \e -> withoutWarnings $ checkTypedBindingGroupElement moduleName e dict
       ds2 <- forM untyped $ \e -> withoutWarnings $ typeForBindingGroupElement e dict
-      pending <- resolvePendingLists
       resolvePendingUnitDiscards
-      return ((map (False, ) ds1 ++ map (True, ) ds2, w), pending)
-    _ <- swapPendingLists outerPending
+      return (map (False, ) ds1 ++ map (True, ) ds2, w)
     _ <- swapPendingUnitDiscards outerDiscards
 
     inferred <- forM tys $ \(shouldGeneralize, ((sai@(SourceAnn ss _, ident), (val, ty)), _)) -> do
@@ -281,11 +244,7 @@ typesOf bindingGroupType moduleName vals = withFreshSubstitution $ do
 
     -- Apply the substitution that was returned from runUnify to both types and (type-annotated) values
 
-    tidyUp (ts, pending) sub =
-      let overValue
-            | null pending = overTypes
-            | otherwise = overTypesWith promoteList (promoteBinder sub (M.fromList pending))
-      in first (map (second (first (second (bimap (overValue (substituteType sub)) (substituteType sub)))))) ts
+    tidyUp ts sub = first (map (second (first (second (bimap (overTypes (substituteType sub)) (substituteType sub)))))) ts
 
     isHoleError :: ErrorMessage -> Bool
     isHoleError (ErrorMessage _ HoleInferredType{}) = True
@@ -435,17 +394,14 @@ infer' v@(Literal _ (NumericLiteral (Right _))) = return $ TypedValue' True v ty
 infer' v@(Literal _ (StringLiteral _)) = return $ TypedValue' True v tyString
 infer' v@(Literal _ (CharLiteral _)) = return $ TypedValue' True v tyChar
 infer' v@(Literal _ (BooleanLiteral _)) = return $ TypedValue' True v tyBoolean
-infer' (Literal ss (ArrayLiteral vals)) = do
+infer' (Literal ss (ListLiteral vals)) = do
   ts <- traverse infer vals
   els <- freshTypeWithKind kindType
   ts' <- forM ts $ \(TypedValue' ch val t) -> do
     (val', t') <- instantiatePolyTypeWithUnknowns val t
     unifyTypes els t'
     return (TypedValue ch val' t')
-  container <- freshTypeWithKind (kindType -:> kindType)
-  addPendingList ss container
-  let ty = srcTypeApp container els
-  return $ TypedValue' True (TypedValue True (Literal ss (ArrayLiteral ts')) ty) ty
+  return $ TypedValue' True (Literal ss (ListLiteral ts')) (srcTypeApp tyList els)
 infer' (Literal ss (ObjectLiteral ps)) = do
   ensureNoDuplicateProperties ps
   typedFields <- inferProperties ps
@@ -720,16 +676,10 @@ inferBinder val (LiteralBinder _ (ObjectLiteral props)) = do
     m1 <- inferBinder propTy binder
     m2 <- inferRowProperties nrow (srcRCons (Label name) propTy row) binders
     return $ m1 `M.union` m2
-inferBinder val (LiteralBinder ss (ArrayLiteral binders)) = do
+inferBinder val (LiteralBinder _ (ListLiteral binders)) = do
   el <- freshTypeWithKind kindType
   m1 <- M.unions <$> traverse (inferBinder el) binders
-  container <- freshTypeWithKind (kindType -:> kindType)
-  unifyTypes val (srcTypeApp container el)
-  container' <- gets (flip substituteType container . checkSubstitution)
-  case container' of
-    TypeConstructor _ q | q == qnList -> addPendingList ss container
-    TUnknown{} -> addPendingList ss container
-    _ -> unifyTypes container tyArray
+  unifyTypes val (srcTypeApp tyList el)
   return m1
 inferBinder val (NamedBinder ss name binder) =
   warnAndRethrowWithPositionTC ss $ do
@@ -738,7 +688,7 @@ inferBinder val (NamedBinder ss name binder) =
 inferBinder val (ConsBinder ss hd tl) =
   warnAndRethrowWithPositionTC ss $ do
     el <- freshTypeWithKind kindType
-    unifyTypes val (srcTypeApp (srcTypeConstructor qnList) el)
+    unifyTypes val (srcTypeApp tyList el)
     m1 <- inferBinder el hd
     m2 <- inferBinder val tl
     return $ M.union m1 m2
@@ -950,20 +900,10 @@ check' v@(Literal _ (CharLiteral _)) t | t == tyChar =
   return $ TypedValue' True v t
 check' v@(Literal _ (BooleanLiteral _)) t | t == tyBoolean =
   return $ TypedValue' True v t
-check' (Literal ss (ArrayLiteral vals)) t@(TypeApp _ a ty) = do
-  a' <- gets (flip substituteType a . checkSubstitution)
-  case a' of
-    TypeConstructor _ q | q == qnList -> do
-      list <- Literal ss . ListLiteral . map tvToExpr <$> forM vals (`check` ty)
-      return $ TypedValue' True list t
-    TUnknown{} -> do
-      addPendingList ss a'
-      array <- Literal ss . ArrayLiteral . map tvToExpr <$> forM vals (`check` ty)
-      return $ TypedValue' True (TypedValue True array t) t
-    _ -> do
-      unifyTypes a tyArray
-      array <- Literal ss . ArrayLiteral . map tvToExpr <$> forM vals (`check` ty)
-      return $ TypedValue' True array t
+check' (Literal ss (ListLiteral vals)) t@(TypeApp _ a ty) = do
+  unifyTypes a tyList
+  list <- Literal ss . ListLiteral . map tvToExpr <$> forM vals (`check` ty)
+  return $ TypedValue' True list t
 check' (Abs binder ret) ty@(TypeApp _ (TypeApp _ t argTy) retTy)
   | DiscardBinder ss <- binder = do
       unifyTypes t tyFunction

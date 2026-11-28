@@ -14,9 +14,6 @@ pattern I_apply :: Qualified Ident
 pattern I_apply = Qualified (ByModuleName (ModuleName "Control.Apply")) (Ident "apply")
 
 -- Control.Applicative
-pattern I_applicativeArray :: Qualified Ident
-pattern I_applicativeArray = Qualified (ByModuleName (ModuleName "Control.Applicative")) (Ident "applicativeArray")
-
 pattern S_pure :: forall a. (Eq a, IsString a) => a
 pattern S_pure = "pure"
 
@@ -24,9 +21,6 @@ pattern I_pure :: Qualified Ident
 pattern I_pure = Qualified (ByModuleName (ModuleName "Control.Applicative")) (Ident "pure")
 
 -- Control.Bind
-pattern I_bindArray :: Qualified Ident
-pattern I_bindArray = Qualified (ByModuleName (ModuleName "Control.Bind")) (Ident "bindArray")
-
 pattern I_bind :: Qualified Ident
 pattern I_bind = Qualified (ByModuleName (ModuleName "Control.Bind")) (Ident "bind")
 
@@ -119,9 +113,6 @@ pattern I_map = Qualified (ByModuleName (ModuleName "Data.Functor")) (Ident "map
 
 pattern I_mapFlipped :: Qualified Ident
 pattern I_mapFlipped = Qualified (ByModuleName (ModuleName "Data.Functor")) (Ident "mapFlipped")
-
-pattern I_functorArray :: Qualified Ident
-pattern I_functorArray = Qualified (ByModuleName (ModuleName "Data.Functor")) (Ident "functorArray")
 
 -- Data.Generic.Rep
 pattern Generic :: Qualified (ProperName 'ClassName)
@@ -464,16 +455,6 @@ pattern I_profunctorRmap :: Qualified Ident
 pattern I_profunctorRmap = Qualified (ByModuleName (ModuleName "Data.Profunctor")) (Ident "rmap")
 
 -- [drathier]: purserl-specific modules
-
--- Array
-pattern I_arrayMap :: Qualified Ident
-pattern I_arrayMap = Qualified (ByModuleName (ModuleName "Array")) (Ident "map")
-
-pattern I_arrayBind :: Qualified Ident
-pattern I_arrayBind = Qualified (ByModuleName (ModuleName "Array")) (Ident "bind")
-
-pattern I_arrayPure :: Qualified Ident
-pattern I_arrayPure = Qualified (ByModuleName (ModuleName "Array")) (Ident "pure")
 
 -- E
 pattern I_eMap :: Qualified Ident

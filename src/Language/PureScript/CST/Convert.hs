@@ -293,7 +293,7 @@ convertExpr fileName = go
         vals = case bs of
           Just (Separated x xs) -> go x : (go . snd <$> xs)
           Nothing -> []
-      positionedSA ann . AST.Literal (Pos.safst ann) $ AST.ArrayLiteral vals
+      positionedSA ann . AST.Literal (Pos.safst ann) $ AST.ListLiteral vals
     ExprRecord z (Wrapped a bs c) -> do
       let
         ann = sourceAnnCommented fileName a c
@@ -421,7 +421,7 @@ convertBinder fileName = go
         vals = case bs of
           Just (Separated x xs) -> go x : (go . snd <$> xs)
           Nothing -> []
-      positionedSA ann . AST.LiteralBinder (Pos.safst ann) $ AST.ArrayLiteral vals
+      positionedSA ann . AST.LiteralBinder (Pos.safst ann) $ AST.ListLiteral vals
     BinderRecord z (Wrapped a bs c) -> do
       let
         ann = sourceAnnCommented fileName a c

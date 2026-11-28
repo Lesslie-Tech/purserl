@@ -31,12 +31,7 @@ data Literal a
   --
   | BooleanLiteral {-# UNPACK #-} !Bool
   -- |
-  -- An array literal
-  --
-  | ArrayLiteral ![a]
-  -- |
-  -- A list literal, produced by the type checker when an array literal's type
-  -- resolves to List.List. Never produced by the parser.
+  -- A list literal, @[a, b, c]@
   --
   | ListLiteral ![a]
   -- |

@@ -57,7 +57,6 @@ import Language.PureScript.Environment as E
     tyFunction,
   )
 import Language.PureScript.Erl.CodeGen.AST as AST
--- import Language.PureScript.Erl.CodeGen.CheckedWrapper (typecheckWrapper)
 import Language.PureScript.Erl.CodeGen.Common
   ( ModuleType (ForeignModule, PureScriptModule),
     atomModuleName,
@@ -308,7 +307,6 @@ findArities mn decls (CodegenEnvironment _ explicitArities _ _) foreignExports =
       StringLiteral _ -> apps
       CharLiteral _ -> apps
       BooleanLiteral _ -> apps
-      ArrayLiteral exprs -> foldr findUsages' apps exprs
       ListLiteral exprs -> foldr findUsages' apps exprs
       ObjectLiteral fields -> foldr (findUsages' . snd) apps fields
     Constructor {} -> apps
@@ -372,7 +370,6 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
 
     let attributes = findAttributes decls
 
-    -- safeDecls <- concat <$> traverse (typecheckWrapper mn) erlDecls
     let safeDecls = mempty
 
 
@@ -840,7 +837,7 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
       (res, resDB) <-
         runStateT
           (caseToErlImpl (map fst renamedValues) branches)
-          (DB M.empty [] [] (map fst renamedValues))
+          (DB M.empty [] (map fst renamedValues))
       pure $
         letbindVars ELet renamedValues $
           letbind (\(k, v) rest -> ELet (EBind (EVar k) (EFun0 (Just k) v)) rest) (reverse (contImpls resDB)) res
@@ -867,15 +864,6 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
               modify (\db' -> db' {contImpls = (contName, rest) : contImpls db'})
               pure (Just contName)
 
-        pushArrayCont :: T.Text -> [Binder Ann] -> StateT DB ErlW ()
-        pushArrayCont var binders = modify (\db -> db {arrayConts = (var, binders) : arrayConts db})
-
-        takeArrayConts :: StateT DB ErlW [(T.Text, [Binder Ann])]
-        takeArrayConts = do
-          db <- get
-          put db {arrayConts = []}
-          pure (arrayConts db)
-
         -- A catch-all branch calling the continuation for the remaining alternatives, if any.
         failureBranch :: Maybe T.Text -> [(EBinder, Erl)]
         failureBranch cont = [(EBinder (EVar "_"), EApp RegularApp (EVar c) []) | Just c <- [cont]]
@@ -884,32 +872,16 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
         branchesToErl [] = pure []
         branchesToErl (CaseAlternative binders mguard : restBranches) = do
           binders2 <- mapM binderToErl binders
-          arrayConts <- takeArrayConts
           guarded <- case mguard of
             Right rhs -> (\rhs2 -> [(ETrue, rhs2)]) <$> lift (valueToErl2 ann Nothing rhs)
             Left guardedExprs ->
               forM guardedExprs (\(g, h) -> (,) <$> lift (valueToErl2 ann Nothing g) <*> lift (valueToErl2 ann Nothing h))
-          case (mguard, guarded, arrayConts) of
-            -- An unguarded alternative without array patterns can't fall through.
-            (Right _, [(_, rhs)], []) -> ((EBinder (tupleWrap binders2), rhs) :) <$> branchesToErl restBranches
+          case (mguard, guarded) of
+            -- An unguarded alternative can't fall through.
+            (Right _, [(_, rhs)]) -> ((EBinder (tupleWrap binders2), rhs) :) <$> branchesToErl restBranches
             _ -> do
               failureCont <- buildCont restBranches
-              body <- arrayGuardsToErl failureCont arrayConts guarded
-              pure $ (EBinder (tupleWrap binders2), body) : failureBranch failureCont
-
-        arrayGuardsToErl :: Maybe T.Text -> [(T.Text, [Binder Ann])] -> [(Erl, Erl)] -> StateT DB ErlW Erl
-        arrayGuardsToErl failureCont [] normalGuards = pure $ guardsToErl failureCont normalGuards
-        arrayGuardsToErl failureCont ((arrayVar, binders) : restGuards) normalGuards = do
-          binders2 <- mapM binderToErl binders
-          arrayConts <- takeArrayConts
-          restGuards2 <- arrayGuardsToErl failureCont (arrayConts <> restGuards) normalGuards
-          let arrayCall f = EApp RegularApp (EAtomLiteral (AtomPS (Just "array") f)) [EVar arrayVar]
-              contBranch = failureBranch failureCont
-          pure $
-            ECaseOf (arrayCall "size") $
-              (EBinder (ENumericLiteral (Left (toInteger (length binders)))),
-                ECaseOf (arrayCall "to_list") ((EBinder (EListLiteral binders2), restGuards2) : contBranch))
-                : contBranch
+              pure $ (EBinder (tupleWrap binders2), guardsToErl failureCont guarded) : failureBranch failureCont
 
         guardsToErl :: Maybe T.Text -> [(Erl, Erl)] -> Erl
         guardsToErl Nothing [] = EVar "Unreachable-drathier-unreachble-empty-guards-without-continuation"
@@ -938,10 +910,6 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
               BooleanLiteral False -> pure EFalse
               ObjectLiteral kvPairs ->
                 EMapPattern <$> mapM (\(k, v) -> (EAtomLiteral (AtomPS Nothing k),) <$> binderToErl v) kvPairs
-              ArrayLiteral items -> do
-                arrayVar <- freshNameErl' "ArrayLiteral"
-                pushArrayCont arrayVar items
-                pure (EVar arrayVar)
               ListLiteral items -> EListLiteral <$> mapM binderToErl items
           ConsBinder _ hd tl -> do
             hd' <- binderToErl hd
@@ -988,7 +956,6 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
       StringLiteral s -> pure $ EStringLiteral s
       CharLiteral c -> pure $ ECharLiteral c
       BooleanLiteral b -> pure $ if b then ETrue else EFalse
-      ArrayLiteral xs -> EArrayLiteral <$> mapM valueToErl xs
       ListLiteral xs -> EListLiteral <$> mapM valueToErl xs
       ObjectLiteral ps -> EMapLiteral . map (first (AtomPS Nothing)) <$> mapM (sndM valueToErl) ps
 
@@ -1001,7 +968,6 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
         go expr = case expr of
           Literal ann lit ->
             Literal ann <$> case lit of
-              ArrayLiteral exs -> ArrayLiteral <$> traverse go exs
               ListLiteral exs -> ListLiteral <$> traverse go exs
               ObjectLiteral fields -> ObjectLiteral <$> traverse (traverse go) fields
               _ -> pure lit
@@ -1078,7 +1044,6 @@ data DB
   = DB
     { conts :: M.Map [CaseAlternative Ann] T.Text
     , contImpls :: [(T.Text, Erl)]
-    , arrayConts :: [(T.Text, [Binder Ann])]
     , topmostValues :: [T.Text]
     }
 
