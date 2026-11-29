@@ -534,6 +534,9 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
 
     topBindToErl :: (Bind Ann -> ErlW ([(Atom, Int)], [Erl], ETypeEnv))
     topBindToErl = \case
+      -- Constructors have no functions: a use of one that isn't an application of all its fields is a fun.
+      NonRec _ _ Constructor {} -> pure ([], [], M.empty)
+      NonRec (_, _, Nothing) _ (Abs (_, _, Just IsNewtype) _ _) -> pure ([], [], M.empty)
       NonRec ann ident val -> topNonRecToErl ann ident val
       Rec vals -> concatRes <$> traverse (uncurry . uncurry $ topNonRecToErl) vals
 
@@ -564,7 +567,8 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
       -- f x y = ... -~~> f(X,Y) -> ((...)(X))(Y).
       -- Relying on inlining to clean up some junk here
       let mkRunApp modName prefix n = App eann (Var eann (Qualified (P.ByModuleName modName) (Ident $ prefix <> T.pack (show n))))
-          applyStep fn a = App eann fn (Var eann (Qualified P.ByNullSourcePos (Ident a)))
+          -- The argument is a plain variable, whatever the annotation of the function says it is.
+          applyStep fn a = App eann fn (Var (let (sp, comments, _) = eann in (sp, comments, Nothing)) (Qualified P.ByNullSourcePos (Ident a)))
 
           countAbs :: Expr Ann -> Int
           countAbs (Abs _ _ e) = 1 + countAbs e
@@ -726,6 +730,11 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
         return $ EAtomLiteral $ Atom Nothing C.S_undefined
     valueToErl'' ann _ (Var (_, _, Just (IsConstructor _ [])) (Qualified _ ident)) =
       return $ constructorLiteral (runIdent' ident) []
+    valueToErl'' ann _ (Var (_, _, Just (IsConstructor _ fields)) (Qualified _ ident)) =
+      constructorFun ident fields []
+    valueToErl'' ann _ (Var (_, _, Just IsNewtype) _) = do
+      x <- freshNameErl
+      pure $ EFun1 Nothing x (EVar x)
     valueToErl'' ann _ (Var _ ident)
       | isTopLevelBinding ident,
         uncurriedOnly ident,
@@ -779,6 +788,7 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
         Var (_, _, Just (IsConstructor _ fields)) (Qualified _ ident)
           | length args == length fields ->
             return $ constructorLiteral (runIdent' ident) args'
+          | otherwise -> constructorFun ident fields args'
         Var (_, _, Just IsTypeClassConstructor) name -> do
           let res = curriedApp args' $ EApp eMeta (EAtomLiteral $ qualifiedToTypeclassCtor name) []
 
@@ -963,6 +973,19 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
             let body = constructorLiteral ctor ((EVar . identToVar) `map` fields)
              in foldr (EFun1 Nothing . identToVar) body fields
        in pure createFn
+
+    -- A constructor applied to some of its fields: a curried fun taking the rest. The fields given are evaluated
+    -- first, once.
+    constructorFun :: Ident -> [Ident] -> [Erl] -> ErlW Erl
+    constructorFun ident fields args = do
+      bound <- forM args $ \a -> case a of
+        EVar _ -> pure (Nothing, a)
+        _ -> do
+          v <- freshNameErl
+          pure (Just (v, a), EVar v)
+      rest <- replicateM (length fields - length args) freshNameErl
+      pure . letbindVars ELet [b | (Just b, _) <- bound] $
+        curriedLambda (constructorLiteral (runIdent' ident) (map snd bound ++ map EVar rest)) rest
 
     constructorLiteral name args = ETupleLiteral (EAtomLiteral (Atom Nothing (toAtomName name)) : args)
 

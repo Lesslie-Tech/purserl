@@ -87,3 +87,21 @@ spec = describe "Case expressions in Erlang" $ do
       ]
       []
       ["CaseOf@"]
+
+  it "has no function for a constructor, a use that applies it to too few fields is a fun" $
+    expectErlang
+      [ "data P = P Int String | Q",
+        "newtype N = N Int",
+        "bare :: Int -> String -> P",
+        "bare = P",
+        "partial :: Int -> String -> P",
+        "partial x = P x",
+        "full :: Int -> String -> P",
+        "full x y = P x y",
+        "wrapped :: Int -> N",
+        "wrapped = N",
+        "local :: Int -> P",
+        "local x = (\\g -> g \"s\") (P x)"
+      ]
+      ["{ p, V@", "{ p, A_x, "]
+      ["'P'()", "'Q'()", "'N'()", "'P'/0", "'N'/0", "{ p, fun"]
