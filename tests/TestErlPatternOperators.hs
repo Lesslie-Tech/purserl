@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module TestErlPatternOperators (spec) where
+module TestErlPatternOperators (spec, compileUser) where
 
 import Prelude
 
@@ -100,7 +100,7 @@ spec = describe "Operator patterns in Erlang" $ do
         "f (\"a\" := x & \"b\" := y) = y",
         "f _ = 0"
       ]
-      ["#{~\"a\" := B_x, ~\"b\" := C_y} ->"]
+      ["#{~\"a\" := _, ~\"b\" := C_y} ->"]
 
   it "nests map patterns, matches literal values and binds the whole map" $
     expectErlang

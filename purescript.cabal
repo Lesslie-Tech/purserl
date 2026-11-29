@@ -427,6 +427,7 @@ test-suite tests
     TestDiscard
     TestListLiterals
     TestPatternOperators
+    TestErlCaseCodegen
     TestErlPatternOperators
     TestErlFlatten
     TestErlAliases

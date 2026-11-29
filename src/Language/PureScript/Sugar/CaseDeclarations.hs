@@ -57,7 +57,8 @@ desugarGuardedExprs
   -> Expr
   -> SupplyT Make Expr
 desugarGuardedExprs ss (Case scrut alternatives)
-  | not $ all isTrivialExpr scrut = do
+  | not $ all isTrivialExpr scrut
+  , any isGuarded alternatives = do
     -- in case the scrutinee is non trivial (e.g. not a Var or Literal)
     -- we may evaluate the scrutinee more than once when a guard occurs.
     -- We bind the scrutinee to Vars here to mitigate this case.
@@ -69,6 +70,9 @@ desugarGuardedExprs ss (Case scrut alternatives)
       )
     Let FromLet scrut_decls <$> desugarGuardedExprs ss (Case scrut' alternatives)
   where
+    isGuarded (CaseAlternative _ [MkUnguarded _]) = False
+    isGuarded _ = True
+
     isTrivialExpr (Var _ _) = True
     isTrivialExpr (Literal _ _) = True
     isTrivialExpr (Accessor _ e) = isTrivialExpr e
@@ -77,7 +81,30 @@ desugarGuardedExprs ss (Case scrut alternatives)
     isTrivialExpr (TypedValue _ e _) = isTrivialExpr e
     isTrivialExpr _ = False
 
-desugarGuardedExprs ss (Case scrut alternatives) =
+desugarGuardedExprs ss (Case scrut alternatives) = do
+  (decls, e) <- desugarCase ss scrut alternatives
+  pure $ if null decls then e else Let FromLet decls e
+
+desugarGuardedExprs ss (TypedValue inferred e ty) =
+  TypedValue inferred <$> desugarGuardedExprs ss e <*> pure ty
+
+desugarGuardedExprs _ (PositionedValue ss comms e) =
+  PositionedValue ss comms <$> desugarGuardedExprs ss e
+
+desugarGuardedExprs _ v = pure v
+
+-- |
+-- Desugars a case whose scrutinees are trivial. The fallbacks of the guarded
+-- alternatives are returned as declarations to bind around the returned
+-- expression, so that they sit side by side instead of each inside the one
+-- before it.
+--
+desugarCase
+  :: SourceSpan
+  -> [Expr]
+  -> [CaseAlternative]
+  -> SupplyT Make ([Declaration], Expr)
+desugarCase ss scrut alternatives =
   let
     -- Alternatives which do not have guards are
     -- left as-is. Alternatives which
@@ -137,18 +164,18 @@ desugarGuardedExprs ss (Case scrut alternatives) =
     -- This might look strange but simplifies the algorithm a lot.
     --
     desugarAlternatives :: [CaseAlternative]
-                        -> SupplyT Make [CaseAlternative]
-    desugarAlternatives [] = pure []
+                        -> SupplyT Make ([Declaration], [CaseAlternative])
+    desugarAlternatives [] = pure ([], [])
 
     -- the trivial case: no guards
     desugarAlternatives (a@(CaseAlternative _ [MkUnguarded _]) : as) =
-      (a :) <$> desugarAlternatives as
+      fmap (a :) <$> desugarAlternatives as
 
     -- Special case: CoreFn understands single condition guards on
     -- binders right hand side.
     desugarAlternatives (CaseAlternative ab ge : as)
       | not (null cond_guards) =
-          (CaseAlternative ab cond_guards :)
+          fmap (CaseAlternative ab cond_guards :)
             <$> desugarGuardedAlternative ab rest as
       | otherwise = desugarGuardedAlternative ab ge as
       where
@@ -160,12 +187,12 @@ desugarGuardedExprs ss (Case scrut alternatives) =
     desugarGuardedAlternative :: [Binder]
                               -> [GuardedExpr]
                               -> [CaseAlternative]
-                              -> SupplyT Make [CaseAlternative]
+                              -> SupplyT Make ([Declaration], [CaseAlternative])
     desugarGuardedAlternative _vb [] rem_alts =
       desugarAlternatives rem_alts
 
     desugarGuardedAlternative vb (GuardedExpr gs e : ge) rem_alts = do
-      rhs <- desugarAltOutOfLine vb ge rem_alts $ \alt_fail ->
+      (decls, rhs) <- desugarAltOutOfLine vb ge rem_alts $ \alt_fail ->
         let
           -- if the binder is a var binder we must not add
           -- the fail case as it results in unreachable
@@ -187,7 +214,7 @@ desugarGuardedExprs ss (Case scrut alternatives) =
             (CaseAlternative vb [MkUnguarded (desugarGuard gs e alt_fail)]
               : alt_fail' (length scrut))
 
-      return [ CaseAlternative scrut_nullbinder [MkUnguarded rhs]]
+      return (decls, [ CaseAlternative scrut_nullbinder [MkUnguarded rhs]])
 
     desugarGuard :: [Guard] -> Expr -> (Int ->[CaseAlternative]) -> Expr
     desugarGuard [] e _ = e
@@ -215,12 +242,12 @@ desugarGuardedExprs ss (Case scrut alternatives) =
                         -> [GuardedExpr]
                         -> [CaseAlternative]
                         -> ((Int -> [CaseAlternative]) -> Expr)
-                        -> SupplyT Make Expr
+                        -> SupplyT Make ([Declaration], Expr)
     desugarAltOutOfLine alt_binder rem_guarded rem_alts mk_body
-      | Just rem_case <- mkCaseOfRemainingGuardsAndAlts = do
+      | Just rem_alts' <- mkAlternativesOfRemainingGuardsAndAlts = do
 
-        desugared     <- desugarGuardedExprs ss rem_case
-        rem_case_id   <- freshIdent'
+        (rem_decls, desugared) <- desugarCase ss scrut rem_alts'
+        rem_case_id   <- freshIdent "Fallback"
         unused_binder <- freshIdent'
 
         let
@@ -230,19 +257,20 @@ desugarGuardedExprs ss (Case scrut alternatives) =
           alt_fail :: Int -> [CaseAlternative]
           alt_fail n = [CaseAlternative (replicate n NullBinder) [MkUnguarded goto_rem_case]]
 
-        pure $ Let FromLet [
-          ValueDecl (SourceAnn ss []) rem_case_id Private []
-            [MkUnguarded (Abs (VarBinder ss unused_binder) desugared)]
-          ] (mk_body alt_fail)
+        pure ( rem_decls ++
+               [ ValueDecl (SourceAnn ss []) rem_case_id Private []
+                   [MkUnguarded (Abs (VarBinder ss unused_binder) desugared)]
+               ]
+             , mk_body alt_fail )
 
       | otherwise
-      = pure $ mk_body (const [])
+      = pure ([], mk_body (const []))
       where
-        mkCaseOfRemainingGuardsAndAlts
+        mkAlternativesOfRemainingGuardsAndAlts
           | not (null rem_guarded)
-          = Just $ Case scrut (CaseAlternative alt_binder rem_guarded : rem_alts)
+          = Just $ CaseAlternative alt_binder rem_guarded : rem_alts
           | not (null rem_alts)
-          = Just $ Case scrut rem_alts
+          = Just rem_alts
           | otherwise
           = Nothing
 
@@ -263,16 +291,8 @@ desugarGuardedExprs ss (Case scrut alternatives) =
         isNullBinder _ = False
     optimize e = e
   in do
-    alts' <- desugarAlternatives alternatives
-    return $ optimize (Case scrut alts')
-
-desugarGuardedExprs ss (TypedValue inferred e ty) =
-  TypedValue inferred <$> desugarGuardedExprs ss e <*> pure ty
-
-desugarGuardedExprs _ (PositionedValue ss comms e) =
-  PositionedValue ss comms <$> desugarGuardedExprs ss e
-
-desugarGuardedExprs _ v = pure v
+    (decls, alts') <- desugarAlternatives alternatives
+    return (decls, optimize (Case scrut alts'))
 
 -- |
 -- Validates that case head and binder lengths match.

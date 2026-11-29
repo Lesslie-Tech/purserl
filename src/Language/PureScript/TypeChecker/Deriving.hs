@@ -16,12 +16,12 @@ import Data.List (init, last, zipWith3, (!!))
 import Data.Map qualified as M
 import Data.These (These(..), mergeTheseWith, these)
 
-import Language.PureScript.AST (Binder(..), CaseAlternative(..), ErrorMessageHint(..), Expr(..), InstanceDerivationStrategy(..), Literal(..), SourceSpan, nullSourceSpan, SourceAnn(..))
+import Language.PureScript.AST (Binder(..), CaseAlternative(..), ErrorMessageHint(..), Expr(..), InstanceDerivationStrategy(..), Literal(..), SourceSpan, WhereProvenance(..), nullSourceSpan, SourceAnn(..), pattern MkUnguarded, pattern ValueDecl)
 import Language.PureScript.AST.Utils (UnwrappedTypeConstructor(..), lam, lamCase, lamCase2, mkBinder, mkCtor, mkCtorBinder, mkLit, mkRef, mkVar, unguarded, unwrapTypeConstructor, utcQTyCon)
 import Language.PureScript.Constants.Libs qualified as Libs
 import Language.PureScript.Constants.Prim qualified as Prim
 import Language.PureScript.Crash (internalError)
-import Language.PureScript.Environment (DataDeclType(..), Environment(..), FunctionalDependency(..), TypeClassData(..), TypeKind(..), kindType, (-:>))
+import Language.PureScript.Environment (DataDeclType(..), Environment(..), FunctionalDependency(..), NameKind(..), TypeClassData(..), TypeKind(..), kindType, (-:>))
 import Language.PureScript.Errors (SimpleErrorMessage(..), addHint, errorMessage, internalCompilerError)
 import Language.PureScript.Label (Label(..))
 import Language.PureScript.Names (pattern ByNullSourcePos, Ident(..), ModuleName(..), Name(..), ProperName(..), ProperNameType(..), Qualified(..), QualifiedBy(..), coerceProperName, freshIdent, qualify)
@@ -202,6 +202,8 @@ deriveEq utc = do
   pure [(Libs.S_eq, eqFun)]
   where
     mkEqFunction :: [(ProperName 'ConstructorName, [SourceType])] -> Check Expr
+    mkEqFunction ctors | Just names <- enumConstructors ctors =
+      enumFunction (utcModuleName utc) names (\l r -> pure (preludeEq l r))
     mkEqFunction ctors = do
       x <- freshIdent "x"
       y <- freshIdent "y"
@@ -209,11 +211,7 @@ deriveEq utc = do
 
     -- A case rather than a call to a Boolean function, so the instance doesn't depend on which modules are built first.
     andCase :: Expr -> Expr -> Expr
-    andCase l r =
-      Case [l]
-        [ CaseAlternative [LiteralBinder nullSourceSpan (BooleanLiteral True)] (unguarded r)
-        , CaseAlternative [NullBinder] (unguarded (mkLit (BooleanLiteral False)))
-        ]
+    andCase l r = ifThenElse l r (mkLit (BooleanLiteral False))
 
     preludeEq :: Expr -> Expr -> Expr
     preludeEq = App . App (mkRef Libs.I_eq)
@@ -252,6 +250,38 @@ deriveEq utc = do
       | isAppliedVar ty = preludeEq1 l r
       | otherwise = preludeEq l r
 
+-- | The constructors of a type with at least three, and all without fields.
+enumConstructors :: [(ProperName 'ConstructorName, [SourceType])] -> Maybe [ProperName 'ConstructorName]
+enumConstructors ctors
+  | length ctors >= 3, all (null . snd) ctors = Just (fst <$> ctors)
+  | otherwise = Nothing
+
+-- | A case rather than a call to a Boolean function, so the code doesn't depend on which modules are built first.
+ifThenElse :: Expr -> Expr -> Expr -> Expr
+ifThenElse c t e =
+  Case [c]
+    [ CaseAlternative [LiteralBinder nullSourceSpan (BooleanLiteral True)] (unguarded t)
+    , CaseAlternative [NullBinder] (unguarded e)
+    ]
+
+-- | A function of two constructors, built from a local function numbering the constructors in order, so that
+-- comparing two constructors takes one case on each rather than a case on both with an arm per pair. The
+-- numbers are compared as Int.
+enumFunction
+  :: ModuleName
+  -> [ProperName 'ConstructorName]
+  -> (Expr -> Expr -> Check Expr)
+  -> Check Expr
+enumFunction mn ctors compareIndices = do
+  x <- freshIdent "x"
+  y <- freshIdent "y"
+  index <- freshIdent "index"
+  v <- freshIdent "v"
+  let arm (n, ctor) = CaseAlternative [mkCtorBinder mn ctor []] (unguarded (mkLit (NumericLiteral (Left n))))
+      decl = ValueDecl (SourceAnn nullSourceSpan []) index Private [] [MkUnguarded (lamCase v (arm <$> zip [0 ..] ctors))]
+  body <- compareIndices (App (mkVar index) (mkVar x)) (App (mkVar index) (mkVar y))
+  pure $ Let FromLet [decl] (lam x (lam y body))
+
 deriveEq1 :: Check [(PSString, Expr)]
 deriveEq1 = pure [(Libs.S_eq1, mkRef Libs.I_eq)]
 
@@ -264,6 +294,17 @@ deriveOrd utc = do
   pure [(Libs.S_compare, compareFun)]
   where
     mkCompareFunction :: [(ProperName 'ConstructorName, [SourceType])] -> Check Expr
+    mkCompareFunction ctors | Just names <- enumConstructors ctors =
+      enumFunction (utcModuleName utc) names $ \l r -> do
+        a <- freshIdent "a"
+        b <- freshIdent "b"
+        let lessThan = App . App (mkRef (Qualified (ByModuleName (ModuleName "Data.Ord")) (Ident "lessThan")))
+            equal = App (App (mkRef Libs.I_eq) (mkVar a)) (mkVar b)
+        pure $ Case [l, r]
+          [ CaseAlternative [mkBinder a, mkBinder b] . unguarded $
+              ifThenElse (lessThan (mkVar a) (mkVar b)) (orderingCtor "LT") $
+                ifThenElse equal (orderingCtor "EQ") (orderingCtor "GT")
+          ]
     mkCompareFunction ctors = do
       x <- freshIdent "x"
       y <- freshIdent "y"

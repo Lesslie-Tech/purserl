@@ -12,6 +12,7 @@ import TestEmptyClassDictElision qualified
 import TestDiscard qualified
 import TestListLiterals qualified
 import TestPatternOperators qualified
+import TestErlCaseCodegen qualified
 import TestErlPatternOperators qualified
 import TestErlFlatten qualified
 import TestErlAliases qualified
@@ -47,6 +48,7 @@ main = do
     describe "list literals" TestListLiterals.spec
     describe "pattern operators" TestPatternOperators.spec
     describe "erl pattern operators" TestErlPatternOperators.spec
+    describe "erl case codegen" TestErlCaseCodegen.spec
     describe "erl flatten" TestErlFlatten.spec
     describe "erl aliases" TestErlAliases.spec
     describe "erl apply spine" TestErlApplySpine.spec

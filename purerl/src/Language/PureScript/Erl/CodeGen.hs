@@ -57,6 +57,7 @@ import Language.PureScript.Environment as E
     tyFunction,
   )
 import Language.PureScript.Erl.CodeGen.AST as AST
+import Language.PureScript.Erl.CodeGen.Optimizer.Common (caseColumns, isCallOf, isTiny, mentions, resolveKnownCalls, scrutVars)
 import Language.PureScript.Erl.CodeGen.Common
   ( ModuleType (ForeignModule, PureScriptModule),
     atomModuleName,
@@ -659,7 +660,7 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
       case bind of
         NonRec (ss,_,_) ident val -> do
           b <- EVarBind (identToVar ident) <$> valueToErl'' ss (Just ident) val
-          pure (ELet b)
+          pure (if isFallbackVar (identToVar ident) then letContinuation b else ELet b)
           -- For recursive bindings F(X) = E1, G(X) = E2, ... we have a problem as the variables are not
           -- in scope until each expression is defined. To avoid lifting to the top level first generate
           -- funs which take a tuple of such funs F'({F', G'}) -> (X) -> E1 etc.
@@ -838,9 +839,8 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
         runStateT
           (caseToErlImpl (map fst renamedValues) branches)
           (DB M.empty [] (map fst renamedValues))
-      pure $
-        letbindVars ELet renamedValues $
-          letbind (\(k, v) rest -> ELet (EBind (EVar k) (EFun0 (Just k) v)) rest) (reverse (contImpls resDB)) res
+      pure . bindScrutinees renamedValues $
+        letbind (\(k, v) rest -> letContinuation (EBind (EVar k) (EFun0 (Just k) v)) rest) (reverse (contImpls resDB)) res
       where
         caseToErlImpl :: [T.Text] -> [CaseAlternative Ann] -> StateT DB ErlW Erl
         caseToErlImpl values branches =
@@ -876,12 +876,28 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
             Right rhs -> (\rhs2 -> [(ETrue, rhs2)]) <$> lift (valueToErl2 ann Nothing rhs)
             Left guardedExprs ->
               forM guardedExprs (\(g, h) -> (,) <$> lift (valueToErl2 ann Nothing g) <*> lift (valueToErl2 ann Nothing h))
+          let irrefutable = all irrefutableBinder binders
+              -- Only the last guard being `otherwise` keeps the alternative from falling through.
+              mayFall = not irrefutable || (case reverse guarded of (g, _) : _ -> g /= ETrue; [] -> True)
           case (mguard, guarded) of
-            -- An unguarded alternative can't fall through.
-            (Right _, [(_, rhs)]) -> ((EBinder (tupleWrap binders2), rhs) :) <$> branchesToErl restBranches
+            -- An unguarded alternative can't fall through, and the alternatives after an irrefutable one are dead.
+            (Right _, [(_, rhs)]) ->
+              ((EBinder (tupleWrap binders2), rhs) :) <$> (if irrefutable then pure [] else branchesToErl restBranches)
+            _ | not mayFall ->
+              pure [(EBinder (tupleWrap binders2), guardsToErl Nothing guarded)]
             _ -> do
               failureCont <- buildCont restBranches
-              pure $ (EBinder (tupleWrap binders2), guardsToErl failureCont guarded) : failureBranch failureCont
+              -- With irrefutable patterns, only the guards can fail and they already call the continuation.
+              pure $ (EBinder (tupleWrap binders2), guardsToErl failureCont guarded)
+                : (if irrefutable then [] else failureBranch failureCont)
+
+        irrefutableBinder :: Binder Ann -> Bool
+        irrefutableBinder = \case
+          NullBinder _ -> True
+          VarBinder _ _ -> True
+          NamedBinder _ _ b -> irrefutableBinder b
+          ConstructorBinder (_, _, Just IsNewtype) _ _ [b] -> irrefutableBinder b
+          _ -> False
 
         guardsToErl :: Maybe T.Text -> [(Erl, Erl)] -> Erl
         guardsToErl Nothing [] = EVar "Unreachable-drathier-unreachble-empty-guards-without-continuation"
@@ -1026,6 +1042,48 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
             <$> traverse (traverse go) ges
     valueToErl = valueToErl' Nothing
 
+-- | The variable of a fall-through fun made by the pattern guard desugaring: called with a dummy argument.
+isFallbackVar :: T.Text -> Bool
+isFallbackVar v = "@Fallback" `T.isInfixOf` v
+
+-- | Binds a fall-through fun (a @Cont@ or @Fallback@) around @rest@. One that is called once, or whose body is
+-- tiny, is inlined at its calls; a @Fallback@ that stays takes no argument.
+letContinuation :: Erl -> Erl -> Erl
+letContinuation b rest = case b of
+  EVarBind v (EFun0 (Just v') body) | v == v' -> go v body
+  EVarBind v (EFun1 (Just v') _ body) | v == v', isFallbackVar v -> go v body
+  _ -> ELet b rest
+  where
+    go v body
+      | uses /= calls = ELet b rest'
+      | calls == 0 = rest'
+      | calls == 1 || isTiny body = replaceCalls (const body)
+      | otherwise = ELet (EVarBind v (EFun0 (Just v) body)) (replaceCalls (const (EApp RegularApp (EVar v) [])))
+      where
+        rest' = resolveKnownCalls v body rest
+        replaceCalls new = everywhereOnErl (\e -> if isCallOf v e then new e else e) rest'
+        count p = everything (+) (\e -> if p e then 1 else 0) rest' :: Int
+        uses = count (== EVar v)
+        calls = count (isCallOf v)
+
+-- | Binds the scrutinees of a case around its body, except a scrutinee that is already a variable and one that only
+-- the case itself uses, which goes into the case.
+bindScrutinees :: [(T.Text, Erl)] -> Erl -> Erl
+bindScrutinees binds body = foldr bind body binds
+  where
+    bind (name, e) inner
+      | e == EVar name = inner
+      | uses == 1, Just inner' <- intoCase inner = inner'
+      | otherwise = ELet (EBind (EVar name) e) inner
+      where
+        uses = everything (+) (\x -> if x == EVar name then 1 else 0) inner :: Int
+        intoCase = \case
+          ELet b rest -> ELet b <$> intoCase rest
+          ECaseOf (EVar n) arms | n == name -> Just (ECaseOf e arms)
+          ECaseOf (ETupleLiteral es) arms | EVar name `elem` es ->
+            Just (ECaseOf (ETupleLiteral [if x == EVar name then e else x | x <- es]) arms)
+          _ -> Nothing
+
 letbindVars elet exprs innermost =
   case exprs of
     [] -> innermost
@@ -1054,20 +1112,16 @@ data DB
 fuseHead :: [T.Text] -> Erl -> ([Erl], Erl)
 fuseHead params body = fromMaybe (EVar <$> params, body) $ case body of
   ECaseOf scrut [(EBinder pat, rhs)] | anyVar pat -> do
-    columns <- case (scrut, pat) of
-      (EVar v, p) -> Just [(v, p)]
-      (ETupleLiteral vs, ETupleLiteral ps) | length vs == length ps -> (`zip` ps) <$> traverse varName vs
-      _ -> Nothing
+    columns <- caseColumns scrut pat
     let matched = [(v, p) | (v, p) <- columns, p /= EVar "_"]
         names = fst <$> matched
-        fusable v = v /= "_" && length (filter (== v) params) == 1 && not (everything (||) (== EVar v) pat)
+        fusable v = length (filter (== v) params) == 1 && not (mentions v pat)
     guard (not (null matched) && all fusable names && length (nub names) == length names)
     let headOf v = case lookup v matched of
-          Just p | everything (||) (== EVar v) rhs -> EBind (EVar v) p
+          Just p | mentions v rhs -> EBind (EVar v) p
                  | otherwise -> p
           Nothing -> EVar v
     Just (headOf <$> params, rhs)
   _ -> Nothing
   where
     anyVar = everything (||) (\case EVar _ -> True; _ -> False)
-    varName = \case EVar v -> Just v; _ -> Nothing
