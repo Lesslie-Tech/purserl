@@ -24,11 +24,11 @@ import Protolude
 import Control.Monad.Fail (fail)
 import Language.PureScript.Json (FromJSON(..), withObject, (.:), (.:?))
 import Data.ByteString qualified as BS
+import Data.List (last, zip3)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Language.PureScript.Ide.Types (IdeDeclarationAnn, Match)
 import Language.PureScript.Ide.Util (discardAnn, identifierFromIdeDeclaration, unwrapMatch)
-import Text.EditDistance (defaultEditCosts, levenshteinDistance)
 
 
 type ScoredMatch a = (Match a, Double)
@@ -71,7 +71,16 @@ distanceMatcher' q maxDist = mapMaybe go
           in if d <= maxDist
              then Just (m, 1 / fromIntegral d)
              else Nothing
-    dist = levenshteinDistance defaultEditCosts (T.unpack q)
+    dist = levenshtein (T.unpack q)
+
+-- | The number of single-character insertions, deletions and substitutions that turn one string into the other.
+levenshtein :: [Char] -> [Char] -> Int
+levenshtein s t = last (foldl' step [0 .. length t] s)
+  where
+  step prev c = case prev of
+    p : ps -> scanl (compute c) (p + 1) (zip3 t prev ps)
+    [] -> []
+  compute c left (tc, diag, up) = minimum [up + 1, left + 1, diag + fromEnum (tc /= c)]
 
 mkMatcher :: ([Match a] -> [ScoredMatch a]) -> Matcher a
 mkMatcher matcher = Matcher . Endo  $ fmap fst . sortCompletions . matcher

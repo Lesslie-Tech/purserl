@@ -21,7 +21,7 @@ import Data.Map.Merge.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Monoid (All(..))
 import Data.Set (Set)
-import Data.These (These(..))
+import Language.PureScript.These (These(..))
 import Data.Time.Calendar (Day(..))
 import Data.Time.Clock (UTCTime(..), diffTimeToPicoseconds, picosecondsToDiffTime)
 import Data.Traversable (for)

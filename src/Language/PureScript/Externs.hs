@@ -69,7 +69,7 @@ import qualified Language.PureScript.Names as N
 import Data.Foldable
 import Language.PureScript.Roles (Role)
 import Language.PureScript.Interning (Intern(..))
-import qualified Data.ByteString.UTF8 as BS8
+import qualified Data.ByteString.Char8 as BS8
 import Data.ByteString.Lazy (ByteString)
 import qualified Data.ByteString as BS
 import Data.Hashable (hash, hashWithSalt)
@@ -1231,7 +1231,7 @@ cacheShapeHashFromByteString b =
       digest :: (Int, Int)
       digest = (hashWithSalt 0 b, hashWithSalt 1 b)
   in
-    digest & show & BS8.fromString & CacheShapeHash
+    digest & show & BS8.pack & CacheShapeHash
 
 newtype CacheShapeHash = CacheShapeHash BS8.ByteString
   deriving (Show, Eq, Generic, NFData)

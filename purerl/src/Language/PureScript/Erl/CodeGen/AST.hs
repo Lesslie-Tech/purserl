@@ -8,7 +8,7 @@
 --
 module Language.PureScript.Erl.CodeGen.AST where
 
-import Prelude.Compat
+import Prelude
 
 import Data.Text (Text)
 import Data.Text qualified as T

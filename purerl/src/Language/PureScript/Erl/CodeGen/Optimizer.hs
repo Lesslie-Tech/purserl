@@ -7,7 +7,7 @@
 --
 module Language.PureScript.Erl.CodeGen.Optimizer (optimize, OwnModule (..)) where
 
-import Prelude.Compat
+import Prelude
 
 import Control.Monad.Supply (Supply)
 

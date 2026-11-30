@@ -66,7 +66,7 @@ import qualified Build as Erl.Build
 import           System.Directory (getCurrentDirectory)
 import System.CPUTime (getCPUTime)
 import GHC.Float (int2Float)
-import System.Clock (getTime, Clock (..), toNanoSecs)
+import GHC.Clock (getMonotonicTimeNSec)
 -- import System.IO.Unsafe (unsafePerformIO)
 --
 
@@ -107,7 +107,7 @@ diffTime :: Integer -> Integer -> T.Text
 diffTime start end = T.pack (show (fromInteger (end - start) / 1000000.0)) <> " ms"
 
 realTime :: Make Integer
-realTime = liftIO $ fmap toNanoSecs (liftIO (getTime Realtime))
+realTime = liftIO $ fmap toInteger getMonotonicTimeNSec
 
 -- | Phase A of rebuilding a single module: parse (already done by the
 -- caller) through typecheck, CoreFn generation/optimization, renaming, and

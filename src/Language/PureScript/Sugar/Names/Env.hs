@@ -28,7 +28,6 @@ import Data.Function (on)
 import Data.Foldable (find)
 import Data.List (groupBy, sortOn, delete)
 import Data.Maybe (mapMaybe)
-import Safe (headMay)
 import Data.Map.Strict qualified as M
 import Data.Set qualified as S
 
@@ -481,7 +480,7 @@ checkImportConflicts ss currentModule toName xs =
     then case nonImplicit of
       [ImportRecord (Qualified (ByModuleName mnNew) _) mnOrig _ _] -> do
         let warningModule = if mnNew == currentModule then Nothing else Just mnNew
-            ss' = maybe nullSourceSpan importSourceSpan . headMay . filter ((== FromImplicit) . importProvenance) $ xs
+            ss' = maybe nullSourceSpan importSourceSpan . find ((== FromImplicit) . importProvenance) $ xs
         tell . errorMessage' ss' $ ScopeShadowing name warningModule $ delete mnNew conflictModules
         return (mnNew, mnOrig)
       _ -> throwError . errorMessage' ss $ ScopeConflict name conflictModules

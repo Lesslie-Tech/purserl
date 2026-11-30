@@ -7,7 +7,7 @@ import Data.Maybe (maybeToList)
 import Data.Text (Text)
 import Language.PureScript.Erl.CodeGen.AST
 import Language.PureScript.Erl.CodeGen.Optimizer.Common (replaceIdents)
-import Prelude.Compat
+import Prelude
 
 -- | A variable bound to another one, or to a block that ends in one, is that variable, so its uses are replaced. Variables are bound once, and
 -- only a fun can bind a name again (in its head, or as its own name): when either name is bound by one of

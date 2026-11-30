@@ -12,7 +12,7 @@ import qualified Data.Text as T
 import Language.PureScript.Erl.CodeGen.AST
 import Language.PureScript.Erl.CodeGen.Common (atomPS)
 import Language.PureScript.PSString (PSString)
-import Prelude.Compat
+import Prelude
 
 {-# INLINE isFn #-}
 isFn :: (Text, Text) -> Erl -> Bool

@@ -30,7 +30,7 @@ import Language.PureScript.Erl.CodeGen.Common (atomPS, runAtom)
 import qualified Language.PureScript.Erl.CodeGen.Constants as EC
 import Language.PureScript.Erl.CodeGen.Optimizer.Common
 import Language.PureScript.PSString (PSString, mkString)
-import Prelude.Compat
+import Prelude
 import Debug.Trace (trace, traceM)
 import Language.PureScript.PSString qualified as PS
 import Data.Function ((&))

@@ -1,7 +1,7 @@
 {-# LANGUAGE DeriveAnyClass #-}
 module Language.PureScript.Erl.Errors.Types where
 
-import Prelude.Compat
+import Prelude
 
 import Language.PureScript.Names
 import Data.Text

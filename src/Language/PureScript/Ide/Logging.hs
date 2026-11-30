@@ -16,6 +16,7 @@ module Language.PureScript.Ide.Logging
        , logOtherN
        , logPerf
        , displayTimeSpec
+       , Nanoseconds
        , labelTimespec
        ) where
 
@@ -24,7 +25,7 @@ import Protolude
 import Control.Monad.Trans.Class (MonadTrans)
 import Data.Text qualified as T
 import Language.PureScript.Ide.Types (IdeLogLevel(..))
-import System.Clock (Clock(..), TimeSpec, diffTimeSpec, getTime, toNanoSecs)
+import GHC.Clock (getMonotonicTimeNSec)
 import System.IO (hFlush)
 import Text.Printf (printf)
 
@@ -85,17 +86,20 @@ runLogger logLevel' (LoggingT action) = runReaderT action output
       LevelError -> "Error"
       LevelOther name -> name
 
-labelTimespec :: Text -> TimeSpec -> Text
+-- | A duration.
+type Nanoseconds = Word64
+
+labelTimespec :: Text -> Nanoseconds -> Text
 labelTimespec label duration = label <> ": " <> displayTimeSpec duration
 
-logPerf :: (MonadIO m, MonadLogger m) => (TimeSpec -> Text) -> m t -> m t
+logPerf :: (MonadIO m, MonadLogger m) => (Nanoseconds -> Text) -> m t -> m t
 logPerf format f = do
-  start <- liftIO (getTime Monotonic)
+  start <- liftIO getMonotonicTimeNSec
   result <- f
-  end <- liftIO (getTime Monotonic)
-  logOtherN (LevelOther "perf") (format (diffTimeSpec start end))
+  end <- liftIO getMonotonicTimeNSec
+  logOtherN (LevelOther "perf") (format (end - start))
   pure result
 
-displayTimeSpec :: TimeSpec -> Text
-displayTimeSpec ts =
-  T.pack (printf "%0.2f" (fromIntegral (toNanoSecs ts) / 1000000 :: Double)) <> "ms"
+displayTimeSpec :: Nanoseconds -> Text
+displayTimeSpec ns =
+  T.pack (printf "%0.2f" (fromIntegral ns / 1000000 :: Double)) <> "ms"

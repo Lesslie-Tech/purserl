@@ -9,11 +9,10 @@ import Protolude hiding (Type)
 import Control.Monad.Error.Class (liftEither)
 import Control.Monad.Trans.Writer (Writer, WriterT, runWriter, runWriterT)
 import Control.Monad.Writer.Class (MonadWriter(..))
-import Data.Bitraversable (bitraverse)
 import Data.Foldable (foldl1, foldr1)
 import Data.List (init, last, zipWith3, (!!))
 import Data.Map qualified as M
-import Data.These (These(..), mergeTheseWith, these)
+import Language.PureScript.These (These(..), mergeTheseWith, these)
 
 import Language.PureScript.AST (Binder(..), CaseAlternative(..), ErrorMessageHint(..), Expr(..), InstanceDerivationStrategy(..), Literal(..), SourceSpan, WhereProvenance(..), nullSourceSpan, SourceAnn(..), pattern MkUnguarded, pattern ValueDecl)
 import Language.PureScript.AST.Utils (UnwrappedTypeConstructor(..), lam, lamCase, lamCase2, mkBinder, mkCtor, mkCtorBinder, mkLit, mkRef, mkVar, unguarded, unwrapTypeConstructor, utcQTyCon)
@@ -473,7 +472,7 @@ alignMaybe Nothing Nothing = Nothing
 
 -- | Applies an action to both sides of a These.
 both :: Applicative f => (a -> f b) -> These a a -> f (These b b)
-both f = bitraverse f f
+both f = these (fmap This . f) (fmap That . f) (\a b -> These <$> f a <*> f b)
 
 validateParamsInTypeConstructors
   :: forall c

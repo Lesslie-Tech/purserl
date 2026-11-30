@@ -14,7 +14,7 @@ import Data.Char qualified as Char
 import Data.DList qualified as DList
 import Data.Foldable (foldl')
 import Data.Functor (($>))
-import Data.Scientific qualified as Sci
+import Data.Ratio ((%))
 import Data.String (fromString)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -601,30 +601,30 @@ token = peek >>= maybe (pure TokEof) k0
           let int' = digitsToInteger int
           exponent >>= \case
             Just (raw', exp) ->
-              sciDouble (raw <> raw') $ Sci.scientific int' exp
+              sciDouble (raw <> raw') (int', exp)
             Nothing ->
               pure $ TokInt raw int'
         (Just (raw, int), Just (raw', frac)) -> do
           let sci = digitsToScientific int frac
           exponent >>= \case
             Just (raw'', exp) ->
-              sciDouble (raw <> raw' <> raw'') $ uncurry Sci.scientific $ (+ exp) <$> sci
+              sciDouble (raw <> raw' <> raw'') $ (+ exp) <$> sci
             Nothing ->
-              sciDouble (raw <> raw') $ uncurry Sci.scientific sci
+              sciDouble (raw <> raw') sci
         (Nothing, Just (raw, frac)) -> do
           let sci = digitsToScientific [] frac
           exponent >>= \case
             Just (raw', exp) ->
-              sciDouble (raw <> raw') $ uncurry Sci.scientific $ (+ exp) <$> sci
+              sciDouble (raw <> raw') $ (+ exp) <$> sci
             Nothing ->
-              sciDouble raw $ uncurry Sci.scientific sci
+              sciDouble raw sci
         (Nothing, Nothing) ->
           peek >>= \ch -> throw $ ErrLexeme (pure <$> ch) []
 
-  sciDouble :: Text -> Sci.Scientific -> Lexer Token
-  sciDouble raw sci = case Sci.toBoundedRealFloat sci of
-    Left _ -> throw ErrNumberOutOfRange
-    Right n -> pure $ TokNumber raw n
+  sciDouble :: Text -> (Integer, Int) -> Lexer Token
+  sciDouble raw (coefficient, exponent') = case toBoundedDouble coefficient exponent' of
+    Nothing -> throw ErrNumberOutOfRange
+    Just n -> pure $ TokNumber raw n
 
   {-
     integer
@@ -720,6 +720,20 @@ digitsToInteger = digitsToIntegerBase 10
 
 digitsToIntegerBase :: Integer -> String -> Integer
 digitsToIntegerBase b = foldl' (\n c -> n * b + toInteger (Char.digitToInt c)) 0
+
+-- | The double nearest to the coefficient times a power of ten, if the literal is not out of range.
+toBoundedDouble :: Integer -> Int -> Maybe Double
+toBoundedDouble c e
+  | c == 0 = Just 0
+  | e > 324 = if e > hiLimit then Nothing else Just (fromRational ((c * 10 ^ e) % 1))
+  | e < -324 = if e < loLimit && e + digits < loLimit then Nothing else Just (fromRational (c % 10 ^ negate e))
+  | e < 0 = Just (fromRational (c % 10 ^ negate e))
+  | otherwise = Just (fromRational ((c * 10 ^ e) % 1))
+  where
+  log10Radix = logBase 10 2 :: Double
+  hiLimit = ceiling (1024 * log10Radix) :: Int
+  loLimit = floor (negate (1021 * log10Radix)) - ceiling (53 * log10Radix) :: Int
+  digits = length (show c) - 1
 
 digitsToScientific :: String -> String -> (Integer, Int)
 digitsToScientific = go 0 . reverse

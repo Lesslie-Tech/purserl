@@ -94,7 +94,7 @@ import Language.PureScript.Types
     SourceType,
     Type (..),
   )
-import Prelude.Compat
+import Prelude
 import Language.PureScript.Erl.CodeGen.Types (ETypeEnv, uncurriedFnTypes, replaceVars, translateType, uncurryType)
 -- import Language.PureScript (internalError)
 -- ### purserl

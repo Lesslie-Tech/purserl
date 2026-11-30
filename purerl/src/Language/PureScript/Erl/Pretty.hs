@@ -3,8 +3,7 @@ module Language.PureScript.Erl.Pretty (
   prettyPrintErl
 ) where
 
-import Prelude ()
-import Prelude.Compat
+import Prelude
 
 import Language.PureScript.Crash
 import Language.PureScript.Erl.CodeGen.AST

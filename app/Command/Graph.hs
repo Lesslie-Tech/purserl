@@ -7,7 +7,7 @@ import Control.Monad (unless, when)
 import Language.PureScript.Json qualified as Json
 import Data.Bool (bool)
 import Data.ByteString.Lazy qualified as LB
-import Data.ByteString.Lazy.UTF8 qualified as LBU8
+import Data.Text qualified as T
 import Language.PureScript qualified as P
 import Language.PureScript.Errors.JSON (JSONResult(..), toJSONErrors)
 import Language.PureScript.Glob (PSCGlobs(..), toInputGlobs, warnFileTypeNotFound)
@@ -92,7 +92,7 @@ printWarningsAndErrors True warnings errors = do
            then Just P.defaultCodeColor
            else Nothing
 
-  hPutStrLn stderr . LBU8.toString . Json.encode $
+  hPutStrLn stderr . T.unpack . Json.encodeText $
     JSONResult (toJSONErrors cc verbose P.Warning [] warnings)
                (either (toJSONErrors cc verbose P.Error []) (const []) errors)
   case errors of

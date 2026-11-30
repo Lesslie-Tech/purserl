@@ -13,7 +13,6 @@ import Control.Monad.State.Class (MonadState(..))
 
 import Data.Foldable (for_)
 import Data.List (uncons)
-import Data.List.Ordered (minusBy')
 import Data.Ord (comparing)
 
 import Language.PureScript.AST (ErrorMessageHint(..), Expr(..), pattern NullSourceAnn)
@@ -120,6 +119,15 @@ subsumes' mode (TypeApp _ f1 r1) (TypeApp _ f2 r2) | eqType f1 tyRecord && eqTyp
   where
     -- Find the first property that's in the first list (of tuples) but not in the second
     firstMissingProp t1 t2 = fst <$> uncons (minusBy' (comparing rowListLabel) t1 t2)
+    -- the difference of two lists ordered by the comparison, keeping duplicates of unmatched elements
+    minusBy' cmp = go
+      where
+      go [] _ = []
+      go xs [] = xs
+      go (x : xs) (y : ys) = case cmp x y of
+        LT -> x : go xs (y : ys)
+        EQ -> go xs (y : ys)
+        GT -> go (x : xs) ys
 subsumes' mode ty1 ty2@(TypeApp _ obj _) | obj == tyRecord =
   subsumes' mode ty2 ty1
 subsumes' mode ty1 ty2 = do

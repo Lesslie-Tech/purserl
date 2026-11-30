@@ -1,6 +1,6 @@
 module Language.PureScript.Erl.Parser (parseFile) where
 
-import Prelude.Compat
+import Prelude
 
 import Data.Text (Text)
 import qualified Data.Text as T

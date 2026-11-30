@@ -3,8 +3,6 @@ module System.IO.UTF8 where
 import Prelude
 
 import Data.ByteString qualified as BS
-import Data.ByteString.Lazy qualified as BSL
-import Data.ByteString.Search qualified as BSS
 import Data.Text (Text)
 import Data.Text.Encoding qualified as TE
 import Protolude (ordNub)
@@ -12,7 +10,14 @@ import Protolude (ordNub)
 -- | Unfortunately ByteString's readFile does not convert line endings on
 -- Windows, so we have to do it ourselves
 fixCRLF :: BS.ByteString -> BS.ByteString
-fixCRLF = BSL.toStrict . BSS.replace "\r\n" ("\n" :: BS.ByteString)
+fixCRLF bytes
+  | BS.notElem 13 bytes = bytes
+  | otherwise = BS.intercalate (BS.singleton 10) (splitCRLF bytes)
+  where
+  splitCRLF bs = case BS.breakSubstring (BS.pack [13, 10]) bs of
+    (before, rest)
+      | BS.null rest -> [before]
+      | otherwise -> before : splitCRLF (BS.drop 2 rest)
 
 readUTF8FilesT :: [FilePath] -> IO [(FilePath, Text)]
 readUTF8FilesT =

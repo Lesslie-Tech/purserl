@@ -8,7 +8,6 @@ import Control.Monad.Error.Class (liftEither)
 import Control.Monad.IO.Class (liftIO)
 import Language.PureScript.Json qualified as A
 import Data.Bool (bool)
-import Data.ByteString.Lazy.UTF8 qualified as LBU8
 import Data.List (intercalate, (\\))
 import Data.Map qualified as M
 import Data.Set qualified as S
@@ -74,7 +73,7 @@ printWarningsAndErrors verbose True files warnings errors = do
            then Just P.defaultCodeColor
            else Nothing
 
-  putStrLn . LBU8.toString . A.encode $
+  putStrLn . T.unpack . A.encodeText $
     JSONResult (toJSONErrors cc verbose P.Warning files warnings)
                (either (toJSONErrors cc verbose P.Error files) (const []) errors)
   either (const exitFailure) (const (return ())) errors

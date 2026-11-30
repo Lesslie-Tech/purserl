@@ -9,7 +9,7 @@ module Language.PureScript.Erl.Synonyms
   , replaceAllTypeSynonyms'
   ) where
 
-import           Prelude.Compat
+import           Prelude
 
 import           Control.Monad.Error.Class (MonadError(..))
 import           Data.Maybe (fromMaybe)

@@ -20,7 +20,7 @@ module Language.PureScript.Erl.CodeGen.Common
 , runIdent'
 ) where
 
-import Prelude.Compat hiding (all)
+import Prelude hiding (all)
 import Data.Char
     ( isDigit, isAlpha, isLower, toUpper, toLower, isLatin1 )
 import Data.Text (Text, uncons, cons, singleton, all, pack, singleton)
