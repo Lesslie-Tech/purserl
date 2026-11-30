@@ -6,7 +6,7 @@ import Control.Applicative (Alternative(..))
 import Control.Monad (when)
 import Control.Monad.Error.Class (liftEither)
 import Control.Monad.IO.Class (liftIO)
-import Data.Aeson qualified as A
+import Language.PureScript.Json qualified as A
 import Data.Bool (bool)
 import Data.ByteString.Lazy.UTF8 qualified as LBU8
 import Data.List (intercalate, (\\))

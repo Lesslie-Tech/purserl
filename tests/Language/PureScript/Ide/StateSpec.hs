@@ -1,8 +1,7 @@
 module Language.PureScript.Ide.StateSpec where
 
 import Protolude
-import Control.Lens (Ixed(..), folded)
-import Language.PureScript.Ide.Types (IdeDeclarationAnn, IdeInstance(..), ModuleMap, _IdeDeclTypeClass, anyOf, idaDeclaration, ideTCInstances)
+import Language.PureScript.Ide.Types (IdeDeclarationAnn, IdeInstance(..), ModuleMap, asTypeClass, idaDeclaration, ideTCInstances)
 import Language.PureScript.Ide.State (resolveDataConstructorsForModule, resolveInstances, resolveOperatorsForModule)
 import Language.PureScript.Ide.Test (ideDtor, ideType, ideTypeClass, ideTypeOp, ideValue, ideValueOp, mn)
 import Language.PureScript qualified as P
@@ -99,7 +98,7 @@ spec = do
     it "resolves an instance for an existing type class" $ do
       resolveInstances (Map.singleton (mn "InstanceModule") ef) moduleMap
         `shouldSatisfy`
-        anyOf (ix (mn "ClassModule") . ix 0 . idaDeclaration . _IdeDeclTypeClass . ideTCInstances . folded) (ideInstance ==)
+        \m -> any (any (elem ideInstance . ideTCInstances) . asTypeClass . idaDeclaration) (Map.lookup (mn "ClassModule") m >>= listToMaybe)
   describe "resolving data constructors" $ do
     it "resolves a constructor" $ do
       resolveDataConstructorsForModule (snd testModule)

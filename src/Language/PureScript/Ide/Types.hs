@@ -1,17 +1,16 @@
 -- |
 -- Type definitions for psc-ide
 
-{-# language DeriveAnyClass, NoGeneralizedNewtypeDeriving, TemplateHaskell #-}
+{-# language NoGeneralizedNewtypeDeriving #-}
 
 module Language.PureScript.Ide.Types where
 
 import Protolude hiding (moduleName)
 
 import Control.Concurrent.STM (TVar)
-import Control.Lens (Getting, Traversal', makeLenses)
 import Control.Monad.Fail (fail)
-import Data.Aeson (ToJSON, FromJSON, (.=))
-import Data.Aeson qualified as Aeson
+import Language.PureScript.Json (ToJSON, FromJSON, (.=))
+import Language.PureScript.Json qualified as Aeson
 import Data.IORef (IORef)
 import Data.Time.Clock (UTCTime)
 import Data.Map.Lazy qualified as M
@@ -34,115 +33,103 @@ data IdeDeclaration
   deriving (Show, Eq, Ord)
 
 data IdeValue = IdeValue
-  { _ideValueIdent :: P.Ident
-  , _ideValueType :: P.SourceType
+  { ideValueIdent :: P.Ident
+  , ideValueType :: P.SourceType
   } deriving (Show, Eq, Ord)
 
 data IdeType = IdeType
- { _ideTypeName :: P.ProperName 'P.TypeName
- , _ideTypeKind :: P.SourceType
- , _ideTypeDtors :: [(P.ProperName 'P.ConstructorName, P.SourceType)]
+ { ideTypeName :: P.ProperName 'P.TypeName
+ , ideTypeKind :: P.SourceType
+ , ideTypeDtors :: [(P.ProperName 'P.ConstructorName, P.SourceType)]
  } deriving (Show, Eq, Ord)
 
 data IdeTypeSynonym = IdeTypeSynonym
-  { _ideSynonymName :: P.ProperName 'P.TypeName
-  , _ideSynonymType :: P.SourceType
-  , _ideSynonymKind :: P.SourceType
+  { ideSynonymName :: P.ProperName 'P.TypeName
+  , ideSynonymType :: P.SourceType
+  , ideSynonymKind :: P.SourceType
   } deriving (Show, Eq, Ord)
 
 data IdeDataConstructor = IdeDataConstructor
-  { _ideDtorName :: P.ProperName 'P.ConstructorName
-  , _ideDtorTypeName :: P.ProperName 'P.TypeName
-  , _ideDtorType :: P.SourceType
+  { ideDtorName :: P.ProperName 'P.ConstructorName
+  , ideDtorTypeName :: P.ProperName 'P.TypeName
+  , ideDtorType :: P.SourceType
   } deriving (Show, Eq, Ord)
 
 data IdeTypeClass = IdeTypeClass
-  { _ideTCName :: P.ProperName 'P.ClassName
-  , _ideTCKind :: P.SourceType
-  , _ideTCInstances :: [IdeInstance]
+  { ideTCName :: P.ProperName 'P.ClassName
+  , ideTCKind :: P.SourceType
+  , ideTCInstances :: [IdeInstance]
   } deriving (Show, Eq, Ord)
 
 data IdeInstance = IdeInstance
-  { _ideInstanceModule :: P.ModuleName
-  , _ideInstanceName :: P.Ident
-  , _ideInstanceTypes :: [P.SourceType]
-  , _ideInstanceConstraints :: Maybe [P.SourceConstraint]
+  { ideInstanceModule :: P.ModuleName
+  , ideInstanceName :: P.Ident
+  , ideInstanceTypes :: [P.SourceType]
+  , ideInstanceConstraints :: Maybe [P.SourceConstraint]
   } deriving (Show, Eq, Ord)
 
 data IdeValueOperator = IdeValueOperator
-  { _ideValueOpName :: P.OpName 'P.ValueOpName
-  , _ideValueOpAlias :: P.Qualified (Either P.Ident (P.ProperName 'P.ConstructorName))
-  , _ideValueOpPrecedence :: P.Precedence
-  , _ideValueOpAssociativity :: P.Associativity
-  , _ideValueOpType :: Maybe P.SourceType
+  { ideValueOpName :: P.OpName 'P.ValueOpName
+  , ideValueOpAlias :: P.Qualified (Either P.Ident (P.ProperName 'P.ConstructorName))
+  , ideValueOpPrecedence :: P.Precedence
+  , ideValueOpAssociativity :: P.Associativity
+  , ideValueOpType :: Maybe P.SourceType
   } deriving (Show, Eq, Ord)
 
 data IdeTypeOperator = IdeTypeOperator
-  { _ideTypeOpName :: P.OpName 'P.TypeOpName
-  , _ideTypeOpAlias :: P.Qualified (P.ProperName 'P.TypeName)
-  , _ideTypeOpPrecedence :: P.Precedence
-  , _ideTypeOpAssociativity :: P.Associativity
-  , _ideTypeOpKind :: Maybe P.SourceType
+  { ideTypeOpName :: P.OpName 'P.TypeOpName
+  , ideTypeOpAlias :: P.Qualified (P.ProperName 'P.TypeName)
+  , ideTypeOpPrecedence :: P.Precedence
+  , ideTypeOpAssociativity :: P.Associativity
+  , ideTypeOpKind :: Maybe P.SourceType
   } deriving (Show, Eq, Ord)
 
-_IdeDeclValue :: Traversal' IdeDeclaration IdeValue
-_IdeDeclValue f (IdeDeclValue x) = map IdeDeclValue (f x)
-_IdeDeclValue _ x = pure x
+asValue :: IdeDeclaration -> Maybe IdeValue
+asValue (IdeDeclValue x) = Just x
+asValue _ = Nothing
 
-_IdeDeclType :: Traversal' IdeDeclaration IdeType
-_IdeDeclType f (IdeDeclType x) = map IdeDeclType (f x)
-_IdeDeclType _ x = pure x
+asType :: IdeDeclaration -> Maybe IdeType
+asType (IdeDeclType x) = Just x
+asType _ = Nothing
 
-_IdeDeclTypeSynonym :: Traversal' IdeDeclaration IdeTypeSynonym
-_IdeDeclTypeSynonym f (IdeDeclTypeSynonym x) = map IdeDeclTypeSynonym (f x)
-_IdeDeclTypeSynonym _ x = pure x
+asTypeSynonym :: IdeDeclaration -> Maybe IdeTypeSynonym
+asTypeSynonym (IdeDeclTypeSynonym x) = Just x
+asTypeSynonym _ = Nothing
 
-_IdeDeclDataConstructor :: Traversal' IdeDeclaration IdeDataConstructor
-_IdeDeclDataConstructor f (IdeDeclDataConstructor x) = map IdeDeclDataConstructor (f x)
-_IdeDeclDataConstructor _ x = pure x
+asDataConstructor :: IdeDeclaration -> Maybe IdeDataConstructor
+asDataConstructor (IdeDeclDataConstructor x) = Just x
+asDataConstructor _ = Nothing
 
-_IdeDeclTypeClass :: Traversal' IdeDeclaration IdeTypeClass
-_IdeDeclTypeClass f (IdeDeclTypeClass x) = map IdeDeclTypeClass (f x)
-_IdeDeclTypeClass _ x = pure x
+asTypeClass :: IdeDeclaration -> Maybe IdeTypeClass
+asTypeClass (IdeDeclTypeClass x) = Just x
+asTypeClass _ = Nothing
 
-_IdeDeclValueOperator :: Traversal' IdeDeclaration IdeValueOperator
-_IdeDeclValueOperator f (IdeDeclValueOperator x) = map IdeDeclValueOperator (f x)
-_IdeDeclValueOperator _ x = pure x
+asValueOperator :: IdeDeclaration -> Maybe IdeValueOperator
+asValueOperator (IdeDeclValueOperator x) = Just x
+asValueOperator _ = Nothing
 
-_IdeDeclTypeOperator :: Traversal' IdeDeclaration IdeTypeOperator
-_IdeDeclTypeOperator f (IdeDeclTypeOperator x) = map IdeDeclTypeOperator (f x)
-_IdeDeclTypeOperator _ x = pure x
+asTypeOperator :: IdeDeclaration -> Maybe IdeTypeOperator
+asTypeOperator (IdeDeclTypeOperator x) = Just x
+asTypeOperator _ = Nothing
 
-_IdeDeclModule :: Traversal' IdeDeclaration P.ModuleName
-_IdeDeclModule f (IdeDeclModule x) = map IdeDeclModule (f x)
-_IdeDeclModule _ x = pure x
+isModuleDecl :: IdeDeclaration -> Bool
+isModuleDecl (IdeDeclModule _) = True
+isModuleDecl _ = False
 
-anyOf :: Getting Any s a -> (a -> Bool) -> s -> Bool
-anyOf g p = getAny . getConst . g (Const . Any . p)
-
-makeLenses ''IdeValue
-makeLenses ''IdeType
-makeLenses ''IdeTypeSynonym
-makeLenses ''IdeDataConstructor
-makeLenses ''IdeTypeClass
-makeLenses ''IdeValueOperator
-makeLenses ''IdeTypeOperator
 
 data IdeDeclarationAnn = IdeDeclarationAnn
-  { _idaAnnotation :: Annotation
-  , _idaDeclaration :: IdeDeclaration
+  { idaAnnotation :: Annotation
+  , idaDeclaration :: IdeDeclaration
   } deriving (Show, Eq, Ord)
 
 data Annotation
   = Annotation
-  { _annLocation :: Maybe P.SourceSpan
-  , _annExportedFrom :: Maybe P.ModuleName
-  , _annTypeAnnotation :: Maybe P.SourceType
-  , _annDocumentation :: Maybe Text
+  { annLocation :: Maybe P.SourceSpan
+  , annExportedFrom :: Maybe P.ModuleName
+  , annTypeAnnotation :: Maybe P.SourceType
+  , annDocumentation :: Maybe Text
   } deriving (Show, Eq, Ord)
 
-makeLenses ''Annotation
-makeLenses ''IdeDeclarationAnn
 
 emptyAnn :: Annotation
 emptyAnn = Annotation Nothing Nothing Nothing Nothing

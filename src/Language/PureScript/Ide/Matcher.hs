@@ -22,13 +22,13 @@ module Language.PureScript.Ide.Matcher
 import Protolude
 
 import Control.Monad.Fail (fail)
-import Data.Aeson (FromJSON(..), withObject, (.:), (.:?))
+import Language.PureScript.Json (FromJSON(..), withObject, (.:), (.:?))
+import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Language.PureScript.Ide.Types (IdeDeclarationAnn, Match)
 import Language.PureScript.Ide.Util (discardAnn, identifierFromIdeDeclaration, unwrapMatch)
 import Text.EditDistance (defaultEditCosts, levenshteinDistance)
-import Text.Regex.TDFA ((=~))
 
 
 type ScoredMatch a = (Match a, Double)
@@ -93,29 +93,29 @@ flexRate p c = do
 -- FlexMatching ala Sublime.
 -- Borrowed from: http://cdewaka.com/2013/06/fuzzy-pattern-matching-in-haskell/
 --
--- By string =~ pattern we'll get the start of the match and the length of
--- the matches a (start, length) tuple if there's a match.
--- If match fails then it would be (-1,0)
+-- The pattern abcd matches the first place where "ab" occurs, followed
+-- somewhere later by c and then d. The match extends to the end of the string.
+-- Positions are byte offsets in the UTF-8 encoding.
 flexScore :: Text -> Text -> Maybe Double
-flexScore pat str =
-  case T.uncons pat of
-    Nothing -> Nothing
-    Just (first', p) ->
-      case TE.encodeUtf8 str =~ TE.encodeUtf8 pat' :: (Int, Int) of
-        (-1,0) -> Nothing
-        (start,len) -> Just $ calcScore start (start + len)
-      where
-        escapedPattern :: [Text]
-        escapedPattern = map escape (T.unpack p)
-
-        -- escape prepends a backslash to "regexy" characters to prevent the
-        -- matcher from crashing when trying to build the regex
-        escape :: Char -> Text
-        escape c = if c `elem` T.unpack "[\\^$.|?*+(){}"
-                   then T.pack ['\\', c]
-                   else T.singleton c
-        -- This just interleaves the search pattern with .*
-        -- abcd[*] -> a.*b.*c.*d.*[*]
-        pat' = escape first' <> foldMap (<> ".*") escapedPattern
-        calcScore start end =
-          100.0 / fromIntegral ((1 + start) * (end - start + 1))
+flexScore pat str = case map (TE.encodeUtf8 . T.singleton) (T.unpack pat) of
+  [] -> Nothing
+  [c0] ->
+    let (before, after) = BS.breakSubstring c0 hay
+    in if BS.null after then Nothing else Just (calcScore (BS.length before) (BS.length before + BS.length c0))
+  c0 : c1 : rest ->
+    let
+      lead = c0 <> c1
+      go start
+        | start + BS.length lead > BS.length hay = Nothing
+        | lead `BS.isPrefixOf` BS.drop start hay && inOrder rest (BS.drop (start + BS.length lead) hay) = Just start
+        | otherwise = go (start + 1)
+    in (\start -> calcScore start (BS.length hay)) <$> go 0
+  where
+    hay = TE.encodeUtf8 str
+    inOrder [] _ = True
+    inOrder (t : ts) h =
+      let after = snd (BS.breakSubstring t h)
+      in not (BS.null after) && inOrder ts (BS.drop (BS.length t) after)
+    calcScore :: Int -> Int -> Double
+    calcScore start end =
+      100.0 / fromIntegral ((1 + start) * (end - start + 1))

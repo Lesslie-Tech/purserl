@@ -24,7 +24,6 @@ module Language.PureScript.Ide.Reexports
 
 import Protolude hiding (moduleName)
 
-import Control.Lens (set)
 import Data.Map qualified as Map
 import Language.PureScript qualified as P
 import Language.PureScript.Ide.Types
@@ -84,7 +83,7 @@ resolveReexports' modules refs =
       Nothing -> Left x
       Just decls' ->
         let
-          setExportedFrom = set (idaAnnotation . annExportedFrom) . Just
+          setExportedFrom from d = d { idaAnnotation = (idaAnnotation d) { annExportedFrom = Just from } }
         in
           bimap (mn,) (map (setExportedFrom mn)) (resolveRef decls' r)
 
@@ -94,8 +93,8 @@ resolveRef
   -> Either P.DeclarationRef [IdeDeclarationAnn]
 resolveRef decls ref = case ref of
   P.TypeRef _ tn mdtors ->
-    case findRef (anyOf (_IdeDeclType . ideTypeName) (== tn))
-         <|> findRef (anyOf (_IdeDeclTypeSynonym . ideSynonymName) (== tn)) of
+    case findRef (any ((== tn) . ideTypeName) . asType)
+         <|> findRef (any ((== tn) . ideSynonymName) . asTypeSynonym) of
       Nothing ->
         Left ref
       Just d -> Right $ d : case mdtors of
@@ -106,13 +105,13 @@ resolveRef decls ref = case ref of
             findDtors tn
           Just dtors -> mapMaybe lookupDtor dtors
   P.ValueRef _ i ->
-    findWrapped (anyOf (_IdeDeclValue . ideValueIdent) (== i))
+    findWrapped (any ((== i) . ideValueIdent) . asValue)
   P.ValueOpRef _ name ->
-    findWrapped (anyOf (_IdeDeclValueOperator . ideValueOpName) (== name))
+    findWrapped (any ((== name) . ideValueOpName) . asValueOperator)
   P.TypeOpRef _ name ->
-    findWrapped (anyOf (_IdeDeclTypeOperator . ideTypeOpName) (== name))
+    findWrapped (any ((== name) . ideTypeOpName) . asTypeOperator)
   P.TypeClassRef _ name ->
-    findWrapped (anyOf (_IdeDeclTypeClass . ideTCName) (== name))
+    findWrapped (any ((== name) . ideTCName) . asTypeClass)
   _ ->
     Left ref
   where
@@ -120,9 +119,6 @@ resolveRef decls ref = case ref of
     findRef f = find (f . discardAnn) decls
 
     lookupDtor name =
-      findRef (anyOf (_IdeDeclDataConstructor . ideDtorName) (== name))
+      findRef (any ((== name) . ideDtorName) . asDataConstructor)
 
-    findDtors tn = filter (anyOf
-                           (idaDeclaration
-                            . _IdeDeclDataConstructor
-                            . ideDtorTypeName) (== tn)) decls
+    findDtors tn = filter (any ((== tn) . ideDtorTypeName) . asDataConstructor . idaDeclaration) decls

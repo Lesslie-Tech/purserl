@@ -26,7 +26,7 @@ module Language.PureScript.Ide.Filter
 import Protolude                     hiding (isPrefixOf, Prefix)
 
 import Control.Monad.Fail (fail)
-import Data.Aeson (FromJSON(..), withObject, (.:), (.:?))
+import Language.PureScript.Json (FromJSON(..), withObject, (.:), (.:?))
 import Data.Text (isPrefixOf)
 import Data.Set qualified as Set
 import Data.Map qualified as Map

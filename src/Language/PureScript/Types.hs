@@ -9,16 +9,11 @@ module Language.PureScript.Types where
 import Prelude
 import Protolude (ordNub, fromMaybe)
 
-import Control.Applicative ((<|>))
 import Control.DeepSeq (NFData)
-import Control.Lens (Lens', (^.), set)
 import Control.Monad ((<=<), (>=>))
 import Data.Binary (Binary(..))
 import Data.Binary.Get (getWord8)
 import Data.Binary.Put (putWord8)
-import Data.Aeson ((.:), (.:?), (.!=), (.=))
-import Data.Aeson qualified as A
-import Data.Aeson.Types qualified as A
 import Data.Foldable (fold, foldl')
 import Data.IntSet qualified as IS
 import Data.List (sortBy, sortOn)
@@ -43,7 +38,7 @@ type SourceConstraint = Constraint SourceAnn
 -- An identifier for the scope of a skolem variable
 --
 newtype SkolemScope = SkolemScope { runSkolemScope :: Int }
-  deriving (Show, Eq, Ord, A.ToJSON, A.FromJSON, Generic)
+  deriving (Show, Eq, Ord, Generic)
 
 instance NFData SkolemScope
 instance Intern SkolemScope
@@ -357,247 +352,6 @@ overConstraintArgsAllShared f c = do
     if ptrEq kindArgs' (constraintKindArgs c) && ptrEq args' (constraintArgs c)
       then c
       else c { constraintKindArgs = kindArgs', constraintArgs = args' }
-
-constraintDataToJSON :: ConstraintData -> A.Value
-constraintDataToJSON (PartialConstraintData bs trunc) =
-  A.object
-    [ "contents" .= (bs, trunc)
-    ]
-
-constraintToJSON :: (a -> A.Value) -> Constraint a -> A.Value
-constraintToJSON annToJSON Constraint {..} =
-  A.object
-    [ "constraintAnn"   .= annToJSON constraintAnn
-    , "constraintClass" .= constraintClass
-    , "constraintKindArgs"  .= fmap (typeToJSON annToJSON) constraintKindArgs
-    , "constraintArgs"  .= fmap (typeToJSON annToJSON) constraintArgs
-    , "constraintData"  .= fmap constraintDataToJSON constraintData
-    ]
-
-typeVarVisToJSON :: TypeVarVisibility -> A.Value
-typeVarVisToJSON = \case
-  TypeVarVisible -> A.toJSON ("TypeVarVisible" :: Text)
-  TypeVarInvisible -> A.toJSON ("TypeVarInvisible" :: Text)
-
-typeToJSON :: forall a. (a -> A.Value) -> Type a -> A.Value
-typeToJSON annToJSON ty =
-  case ty of
-    TUnknown a b ->
-      variant "TUnknown" a b
-    TypeVar a b ->
-      variant "TypeVar" a b
-    TypeLevelString a b ->
-      variant "TypeLevelString" a b
-    TypeLevelInt a b ->
-      variant "TypeLevelInt" a b
-    TypeWildcard a b ->
-      variant "TypeWildcard" a b
-    TypeConstructor a b ->
-      variant "TypeConstructor" a b
-    TypeOp a b ->
-      variant "TypeOp" a b
-    TypeApp a b c ->
-      variant "TypeApp" a (go b, go c)
-    KindApp a b c ->
-      variant "KindApp" a (go b, go c)
-    ForAll a b c d e f ->
-      variant "ForAll" a $ A.object
-        [ "visibility" .= b
-        , "identifier" .= c
-        , "kind" .= fmap go d
-        , "type" .= go e
-        , "skolem" .= f
-        ]
-    ConstrainedType a b c ->
-      variant "ConstrainedType" a (constraintToJSON annToJSON b, go c)
-    Skolem a b c d e ->
-      variant "Skolem" a (b, go <$> c, d, e)
-    REmpty a ->
-      nullary "REmpty" a
-    RCons a b c d ->
-      variant "RCons" a (b, go c, go d)
-    KindedType a b c ->
-      variant "KindedType" a (go b, go c)
-    BinaryNoParensType a b c d ->
-      variant "BinaryNoParensType" a (go b, go c, go d)
-    ParensInType a b ->
-      variant "ParensInType" a (go b)
-  where
-  go :: Type a -> A.Value
-  go = typeToJSON annToJSON
-
-  variant :: A.ToJSON b => String -> a -> b -> A.Value
-  variant tag ann contents =
-    A.object
-      [ "tag"        .= tag
-      , "annotation" .= annToJSON ann
-      , "contents"   .= contents
-      ]
-
-  nullary :: String -> a -> A.Value
-  nullary tag ann =
-    A.object
-      [ "tag"        .= tag
-      , "annotation" .= annToJSON ann
-      ]
-
-instance A.ToJSON WildcardData where
-  toJSON = \case
-    HoleWildcard name -> A.String name
-    UnnamedWildcard -> A.Null
-    IgnoredWildcard -> A.object [ "ignored" .= True ]
-
-instance A.ToJSON a => A.ToJSON (Type a) where
-  toJSON = typeToJSON A.toJSON
-
-instance A.ToJSON a => A.ToJSON (Constraint a) where
-  toJSON = constraintToJSON A.toJSON
-
-instance A.ToJSON ConstraintData where
-  toJSON = constraintDataToJSON
-
-instance A.ToJSON TypeVarVisibility where
-  toJSON = typeVarVisToJSON
-
-constraintDataFromJSON :: A.Value -> A.Parser ConstraintData
-constraintDataFromJSON = A.withObject "PartialConstraintData" $ \o -> do
-  (bs, trunc) <- o .: "contents"
-  pure $ PartialConstraintData bs trunc
-
-constraintFromJSON :: forall a. A.Parser a -> (A.Value -> A.Parser a) -> A.Value -> A.Parser (Constraint a)
-constraintFromJSON defaultAnn annFromJSON = A.withObject "Constraint" $ \o -> do
-  constraintAnn   <- (o .: "constraintAnn" >>= annFromJSON) <|> defaultAnn
-  constraintClass <- o .: "constraintClass"
-  constraintKindArgs <- o .:? "constraintKindArgs" .!= [] >>= traverse (typeFromJSON defaultAnn annFromJSON)
-  constraintArgs  <- o .: "constraintArgs" >>= traverse (typeFromJSON defaultAnn annFromJSON)
-  constraintData  <- o .: "constraintData" >>= traverse constraintDataFromJSON
-  pure $ Constraint {..}
-
-typeVarVisFromJSON :: A.Value -> A.Parser TypeVarVisibility
-typeVarVisFromJSON v = do
-  v' <- A.parseJSON v
-  case v' of
-    "TypeVarVisible" -> pure TypeVarVisible
-    "TypeVarInvisible" -> pure TypeVarInvisible
-    _ -> fail $ "Unrecognized TypeVarVisibility: " <> v'
-
-typeFromJSON :: forall a. A.Parser a -> (A.Value -> A.Parser a) -> A.Value -> A.Parser (Type a)
-typeFromJSON defaultAnn annFromJSON = A.withObject "Type" $ \o -> do
-  tag <- o .: "tag"
-  a   <- (o .: "annotation" >>= annFromJSON) <|> defaultAnn
-  let
-    contents :: A.FromJSON b => A.Parser b
-    contents = o .: "contents"
-  case tag of
-    "TUnknown" ->
-      TUnknown a <$> contents
-    "TypeVar" ->
-      TypeVar a <$> contents
-    "TypeLevelString" ->
-      TypeLevelString a <$> contents
-    "TypeLevelInt" ->
-      TypeLevelInt a <$> contents
-    "TypeWildcard" -> do
-      b <- contents <|> pure UnnamedWildcard
-      pure $ TypeWildcard a b
-    "TypeConstructor" ->
-      TypeConstructor a <$> contents
-    "TypeOp" ->
-      TypeOp a <$> contents
-    "TypeApp" -> do
-      (b, c) <- contents
-      TypeApp a <$> go b <*> go c
-    "KindApp" -> do
-      (b, c) <- contents
-      KindApp a <$> go b <*> go c
-    "ForAll" -> do
-      let
-        asObject = do
-          f <- contents
-          v <- f .: "visibility"
-          i <- f .: "identifier"
-          k <- f .:? "kind"
-          t <- f .: "type"
-          s <- f .: "skolem"
-          ForAll a v i <$> traverse go k <*> go t <*> pure s
-
-        withoutMbKind = do
-          (b, c, d) <- contents
-          ForAll a TypeVarInvisible b Nothing <$> go c <*> pure d
-
-        withMbKind = do
-          (b, c, d, e) <- contents
-          (ForAll a TypeVarInvisible b . Just <$> go c) <*> go d <*> pure e
-      asObject <|> withMbKind <|> withoutMbKind
-    "ConstrainedType" -> do
-      (b, c) <- contents
-      ConstrainedType a <$> constraintFromJSON defaultAnn annFromJSON b <*> go c
-    "Skolem" -> do
-      (b, c, d, e) <- contents
-      c' <- traverse go c
-      pure $ Skolem a b c' d e
-    "REmpty" ->
-      pure $ REmpty a
-    "RCons" -> do
-      (b, c, d) <- contents
-      RCons a b <$> go c <*> go d
-    "KindedType" -> do
-      (b, c) <- contents
-      KindedType a <$> go b <*> go c
-    "BinaryNoParensType" -> do
-      (b, c, d) <- contents
-      BinaryNoParensType a <$> go b <*> go c <*> go d
-    "ParensInType" -> do
-      b <- contents
-      ParensInType a <$> go b
-    -- Backwards compatibility for kinds
-    "KUnknown" ->
-      TUnknown a <$> contents
-    "Row" ->
-      TypeApp a (TypeConstructor a C.Row) <$> (go =<< contents)
-    "FunKind" -> do
-      (b, c) <- contents
-      TypeApp a . TypeApp a (TypeConstructor a C.Function) <$> go b <*> go c
-    "NamedKind" ->
-      TypeConstructor a <$> contents
-    other ->
-      fail $ "Unrecognised tag: " ++ other
-  where
-  go :: A.Value -> A.Parser (Type a)
-  go = typeFromJSON defaultAnn annFromJSON
-
--- These overlapping instances exist to preserve compatibility for common
--- instances which have a sensible default for missing annotations.
-instance {-# OVERLAPPING #-} A.FromJSON (Type SourceAnn) where
-  parseJSON = typeFromJSON (pure NullSourceAnn) A.parseJSON
-
-instance {-# OVERLAPPING #-} A.FromJSON (Type ()) where
-  parseJSON = typeFromJSON (pure ()) A.parseJSON
-
-instance {-# OVERLAPPING #-} A.FromJSON a => A.FromJSON (Type a) where
-  parseJSON = typeFromJSON (fail "Invalid annotation") A.parseJSON
-
-instance {-# OVERLAPPING #-} A.FromJSON (Constraint SourceAnn) where
-  parseJSON = constraintFromJSON (pure NullSourceAnn) A.parseJSON
-
-instance {-# OVERLAPPING #-} A.FromJSON (Constraint ()) where
-  parseJSON = constraintFromJSON (pure ()) A.parseJSON
-
-instance {-# OVERLAPPING #-} A.FromJSON a => A.FromJSON (Constraint a) where
-  parseJSON = constraintFromJSON (fail "Invalid annotation") A.parseJSON
-
-instance A.FromJSON ConstraintData where
-  parseJSON = constraintDataFromJSON
-
-instance A.FromJSON WildcardData where
-  parseJSON = \case
-    A.String name -> pure $ HoleWildcard name
-    A.Object _ -> pure IgnoredWildcard
-    A.Null -> pure UnnamedWildcard
-    _ -> fail "Unrecognized WildcardData"
-
-instance A.FromJSON TypeVarVisibility where
-  parseJSON = typeVarVisFromJSON
 
 data RowListItem a = RowListItem
   { rowListAnn :: a
@@ -1144,30 +898,45 @@ everythingWithContextOnTypes s0 r0 (<+>) f = go' s0 where
   go s (ParensInType _ t1) = go' s t1
   go _ _ = r0
 
-annForType :: Lens' (Type a) a
-annForType k (TUnknown a b) = (`TUnknown` b) <$> k a
-annForType k (TypeVar a b) = (`TypeVar` b) <$> k a
-annForType k (TypeLevelString a b) = (`TypeLevelString` b) <$> k a
-annForType k (TypeLevelInt a b) = (`TypeLevelInt` b) <$> k a
-annForType k (TypeWildcard a b) = (`TypeWildcard` b) <$> k a
-annForType k (TypeConstructor a b) = (`TypeConstructor` b) <$> k a
-annForType k (TypeOp a b) = (`TypeOp` b) <$> k a
-annForType k (TypeApp a b c) = (\z -> TypeApp z b c) <$> k a
-annForType k (KindApp a b c) = (\z -> KindApp z b c) <$> k a
-annForType k (ForAll a b c d e f) = (\z -> ForAll z b c d e f) <$> k a
-annForType k (ConstrainedType a b c) = (\z -> ConstrainedType z b c) <$> k a
-annForType k (Skolem a b c d e) = (\z -> Skolem z b c d e) <$> k a
-annForType k (REmpty a) = REmpty <$> k a
-annForType k (RCons a b c d) = (\z -> RCons z b c d) <$> k a
-annForType k (KindedType a b c) = (\z -> KindedType z b c) <$> k a
-annForType k (BinaryNoParensType a b c d) = (\z -> BinaryNoParensType z b c d) <$> k a
-annForType k (ParensInType a b) = (`ParensInType` b) <$> k a
-
 getAnnForType :: Type a -> a
-getAnnForType = (^. annForType)
+getAnnForType = \case
+  TUnknown a _ -> a
+  TypeVar a _ -> a
+  TypeLevelString a _ -> a
+  TypeLevelInt a _ -> a
+  TypeWildcard a _ -> a
+  TypeConstructor a _ -> a
+  TypeOp a _ -> a
+  TypeApp a _ _ -> a
+  KindApp a _ _ -> a
+  ForAll a _ _ _ _ _ -> a
+  ConstrainedType a _ _ -> a
+  Skolem a _ _ _ _ -> a
+  REmpty a -> a
+  RCons a _ _ _ -> a
+  KindedType a _ _ -> a
+  BinaryNoParensType a _ _ _ -> a
+  ParensInType a _ -> a
 
 setAnnForType :: a -> Type a -> Type a
-setAnnForType = set annForType
+setAnnForType a = \case
+  TUnknown _ b -> TUnknown a b
+  TypeVar _ b -> TypeVar a b
+  TypeLevelString _ b -> TypeLevelString a b
+  TypeLevelInt _ b -> TypeLevelInt a b
+  TypeWildcard _ b -> TypeWildcard a b
+  TypeConstructor _ b -> TypeConstructor a b
+  TypeOp _ b -> TypeOp a b
+  TypeApp _ b c -> TypeApp a b c
+  KindApp _ b c -> KindApp a b c
+  ForAll _ b c d e f -> ForAll a b c d e f
+  ConstrainedType _ b c -> ConstrainedType a b c
+  Skolem _ b c d e -> Skolem a b c d e
+  REmpty _ -> REmpty a
+  RCons _ b c d -> RCons a b c d
+  KindedType _ b c -> KindedType a b c
+  BinaryNoParensType _ b c d -> BinaryNoParensType a b c d
+  ParensInType _ b -> ParensInType a b
 
 instance Eq (Type a) where
   (==) = eqType

@@ -17,13 +17,12 @@ module Language.PureScript.Ide.Error
        , prettyPrintTypeSingleLine
        ) where
 
-import Data.Aeson (KeyValue(..), ToJSON(..), Value, object)
-import Data.Aeson.Types qualified as Aeson
-import Data.Aeson.KeyMap qualified as KM
+import Data.Map qualified as Map
 import Data.Text qualified as T
 import Language.PureScript qualified as P
 import Language.PureScript.Errors.JSON (toJSONError)
 import Language.PureScript.Ide.Types (ModuleIdent, Completion(..))
+import Language.PureScript.Json (ToJSON(..), Value(..), object, (.=))
 import Protolude
 
 data IdeError
@@ -55,9 +54,9 @@ encodeRebuildErrors files = toJSON . map encodeRebuildError . P.runMultipleError
       _ ->
         (toJSON . toJSONError Nothing False P.Error files) err
 
-    insertTSCompletions name idents fields (Aeson.Object value) =
-      Aeson.Object
-        (KM.insert "pursIde"
+    insertTSCompletions name idents fields (Object value) =
+      Object
+        (Map.insert "pursIde"
          (object [ "name" .= name
                  , "completions" .= ordNub (map identCompletion idents ++ map fieldCompletion fields)
                  ]) value)

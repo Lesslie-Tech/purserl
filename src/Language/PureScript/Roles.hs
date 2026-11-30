@@ -1,5 +1,3 @@
-{-# LANGUAGE TemplateHaskell #-}
-
 -- |
 -- Data types for roles.
 --
@@ -11,8 +9,6 @@ module Language.PureScript.Roles
 import Prelude
 
 import Control.DeepSeq (NFData)
-import Data.Aeson qualified as A
-import Data.Aeson.TH qualified as A
 import Data.Binary (Binary(..))
 import Data.Binary.Get (getWord8)
 import Data.Binary.Put (putWord8)
@@ -47,8 +43,6 @@ instance Binary Role where
     1 -> pure Representational
     2 -> pure Phantom
     n -> fail ("Binary Role: invalid tag " <> show n)
-
-$(A.deriveJSON A.defaultOptions ''Role)
 
 displayRole :: Role -> Text
 displayRole r = case r of

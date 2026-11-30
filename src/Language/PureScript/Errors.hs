@@ -8,7 +8,6 @@ import Prelude
 import Protolude (unsnoc)
 
 import Control.DeepSeq (NFData)
-import Control.Lens (both, head1, over)
 import Control.Monad (forM, unless)
 import Control.Monad.Error.Class (MonadError(..))
 import Control.Monad.Trans.State.Lazy (State, evalState, get, put)
@@ -26,7 +25,7 @@ import Data.Functor.Identity (Identity(..))
 import Data.List (transpose, nubBy, partition, dropWhileEnd, sortOn, uncons)
 import Data.List.NonEmpty qualified as NEL
 import Data.List.NonEmpty (NonEmpty((:|)))
-import Data.Maybe (maybeToList, fromMaybe, isJust, mapMaybe)
+import Data.Maybe (catMaybes, maybeToList, fromMaybe, isJust, mapMaybe)
 import Data.Map qualified as M
 import Data.Ord (Down(..))
 import Data.Set qualified as S
@@ -52,7 +51,6 @@ import Language.PureScript.Types (Constraint(..), ConstraintData(..), RowListIte
 import System.Console.ANSI qualified as ANSI
 import System.FilePath (makeRelative)
 import Text.PrettyPrint.Boxes qualified as Box
-import Witherable (wither)
 
 -- purserl
 
@@ -1832,13 +1830,13 @@ prettyPrintSingleError (PPEOptions codeColor full level _showDocs relPath fileCo
           = Box.punctuateV Box.left (lineNumberStyle "...")
           . map (paras . fmap renderLine)
           . flip evalState (fileLines, 1)
-          . traverse (wither (\(i, x) -> fmap (i, , x) <$> ascLookupInState i) . NEL.toList)
+          . traverse (fmap catMaybes . traverse (\(i, x) -> fmap (i, , x) <$> ascLookupInState i) . NEL.toList)
           $ NEL.toList lineBlocks
 
     makeLineBlocks :: NonEmpty (NonEmpty SourceSpan) -> NonEmpty (NonEmpty (Int, [SourceSpan]))
     makeLineBlocks = startBlock
       where
-      startBlock (h :| t) = over head1 (NEL.cons (pred $ headLineNumber h, [])) $ continueBlock h t
+      startBlock (h :| t) = mapHead (NEL.cons (pred $ headLineNumber h, [])) $ continueBlock h t
 
       continueBlock :: NonEmpty SourceSpan -> [NonEmpty SourceSpan] -> NonEmpty (NonEmpty (Int, [SourceSpan]))
       continueBlock lineGroup = \case
@@ -1846,7 +1844,7 @@ prettyPrintSingleError (PPEOptions codeColor full level _showDocs relPath fileCo
           endBlock lineGroup []
         nextGroup : groups -> case pred $ ((-) `on` headLineNumber) nextGroup lineGroup of
           n | n <= 3 ->
-            over head1 (appendExtraLines n lineGroup <>) $ continueBlock nextGroup groups
+            mapHead (appendExtraLines n lineGroup <>) $ continueBlock nextGroup groups
           _ ->
             endBlock lineGroup . NEL.toList . startBlock $ nextGroup :| groups
 
@@ -1854,6 +1852,8 @@ prettyPrintSingleError (PPEOptions codeColor full level _showDocs relPath fileCo
       endBlock h t = appendExtraLines 1 h :| t
 
       headLineNumber = sourcePosLine . spanStart . NEL.head
+
+      mapHead f (x :| xs) = f x :| xs
 
       appendExtraLines :: Int -> NonEmpty SourceSpan -> NonEmpty (Int, [SourceSpan])
       appendExtraLines n lineGroup = (lineNum, NEL.toList lineGroup) :| [(lineNum + i, []) | i <- [1..n]]
@@ -1863,7 +1863,7 @@ prettyPrintSingleError (PPEOptions codeColor full level _showDocs relPath fileCo
     renderLine :: (Int, Text, [SourceSpan]) -> Box.Box
     renderLine (lineNum, text, sss) = numBox Box.<+> lineBox
       where
-      colSpans = nubOrdOn fst $ map (over both (pred . sourcePosColumn) . (\s -> (spanStart s, spanEnd s))) sss
+      colSpans = nubOrdOn fst $ map (\s -> (pred (sourcePosColumn (spanStart s)), pred (sourcePosColumn (spanEnd s)))) sss
       numBox = lineNumberStyle $ show lineNum
       lineBox =
         if isJust codeColor

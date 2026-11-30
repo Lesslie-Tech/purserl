@@ -13,7 +13,6 @@ where
 
 import Protolude hiding (moduleName)
 
-import Control.Lens ((^.), has)
 import Data.List (nubBy)
 import Data.Map qualified as Map
 import Data.Text qualified as T
@@ -25,7 +24,7 @@ import Language.PureScript.Ide.Filter (Filter)
 import Language.PureScript.Ide.Imports (Import(..), parseImportsFromFile', prettyPrintImportSection)
 import Language.PureScript.Ide.State (getAllModules)
 import Language.PureScript.Ide.Prim (idePrimDeclarations)
-import Language.PureScript.Ide.Types (Ide, IdeDeclaration(..), IdeType(..), Match(..), Success(..), _IdeDeclModule, ideDtorName, ideDtorTypeName, ideTCName, ideTypeName, ideTypeOpName, ideValueOpName)
+import Language.PureScript.Ide.Types (Ide, IdeDeclaration(..), IdeType(..), Match(..), Success(..), isModuleDecl, ideDtorName, ideDtorTypeName, ideTCName, ideTypeName, ideTypeOpName, ideValueOpName)
 import Language.PureScript.Ide.Util (discardAnn, identifierFromIdeDeclaration)
 import System.IO.UTF8 (writeUTF8FileT)
 
@@ -95,7 +94,7 @@ addExplicitImport' decl moduleName qualifier imports =
           Import C.M_Prim (P.Explicit _) Nothing -> True
           _ -> False) imports)
     -- We can't import Modules from other modules
-    isModule = has _IdeDeclModule decl
+    isModule = isModuleDecl decl
 
     matches (Import mn (P.Explicit _) qualifier') = mn == moduleName && qualifier == qualifier'
     matches _ = False
@@ -106,15 +105,15 @@ addExplicitImport' decl moduleName qualifier imports =
     else updateAtFirstOrPrepend matches (insertDeclIntoImport decl) freshImport imports
   where
     refFromDeclaration (IdeDeclTypeClass tc) =
-      P.TypeClassRef ideSpan (tc ^. ideTCName)
+      P.TypeClassRef ideSpan (ideTCName tc)
     refFromDeclaration (IdeDeclDataConstructor dtor) =
-      P.TypeRef ideSpan (dtor ^. ideDtorTypeName) Nothing
+      P.TypeRef ideSpan (ideDtorTypeName dtor) Nothing
     refFromDeclaration (IdeDeclType t) =
-      P.TypeRef ideSpan (t ^. ideTypeName) (Just [])
+      P.TypeRef ideSpan (ideTypeName t) (Just [])
     refFromDeclaration (IdeDeclValueOperator op) =
-      P.ValueOpRef ideSpan (op ^. ideValueOpName)
+      P.ValueOpRef ideSpan (ideValueOpName op)
     refFromDeclaration (IdeDeclTypeOperator op) =
-      P.TypeOpRef ideSpan (op ^. ideTypeOpName)
+      P.TypeOpRef ideSpan (ideTypeOpName op)
     refFromDeclaration d =
       P.ValueRef ideSpan (P.Ident (identifierFromIdeDeclaration d))
 
@@ -128,14 +127,14 @@ addExplicitImport' decl moduleName qualifier imports =
     insertDeclIntoRefs :: IdeDeclaration -> [P.DeclarationRef] -> [P.DeclarationRef]
     insertDeclIntoRefs d@(IdeDeclDataConstructor dtor) refs =
       updateAtFirstOrPrepend
-        (matchType (dtor ^. ideDtorTypeName))
-        (insertDtor (dtor ^. ideDtorName))
+        (matchType (ideDtorTypeName dtor))
+        (insertDtor (ideDtorName dtor))
         (refFromDeclaration d)
         refs
     insertDeclIntoRefs (IdeDeclType t) refs
       | any matches refs = refs
       where
-        matches (P.TypeRef _ typeName _) = _ideTypeName t == typeName
+        matches (P.TypeRef _ typeName _) = ideTypeName t == typeName
         matches _ = False
     insertDeclIntoRefs dr refs = nubBy ((==) `on` P.prettyPrintRef) (refFromDeclaration dr : refs)
 
@@ -169,7 +168,7 @@ addImportForIdentifier fp ident qual filters = do
     matches =
       getExactMatches ident filters (addPrim modules)
         & map (fmap discardAnn)
-        & filter (\(Match (_, d)) -> not (has _IdeDeclModule d))
+        & filter (\(Match (_, d)) -> not (isModuleDecl d))
 
   case matches of
     [] ->
@@ -208,7 +207,7 @@ addImportForIdentifier fp ident qual filters = do
       pure (Left xs)
     where
       decideRedundantCase d@(IdeDeclDataConstructor dtor) (IdeDeclType t) =
-        if dtor ^. ideDtorTypeName == t ^. ideTypeName then Just d else Nothing
+        if ideDtorTypeName dtor == ideTypeName t then Just d else Nothing
       decideRedundantCase IdeDeclType{} ts@IdeDeclTypeSynonym{} =
         Just ts
       decideRedundantCase _ _ = Nothing

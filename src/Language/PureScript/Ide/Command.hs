@@ -17,7 +17,7 @@ module Language.PureScript.Ide.Command where
 import Protolude
 
 import Control.Monad.Fail (fail)
-import Data.Aeson (FromJSON(..), withObject, (.!=), (.:), (.:?))
+import Language.PureScript.Json (FromJSON(..), withObject, (.!=), (.:), (.:?))
 import Data.Map qualified as Map
 import Data.Set qualified as Set
 import Language.PureScript qualified as P

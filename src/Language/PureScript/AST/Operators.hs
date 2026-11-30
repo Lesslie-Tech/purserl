@@ -7,8 +7,6 @@ import Prelude
 
 import GHC.Generics (Generic)
 import Control.DeepSeq (NFData)
-import Data.Aeson ((.=))
-import Data.Aeson qualified as A
 import Data.Binary (Binary(..))
 import Data.Binary.Get (getWord8)
 import Data.Binary.Put (putWord8)
@@ -52,12 +50,6 @@ readAssoc "infixr" = Infixr
 readAssoc "infix"  = Infix
 readAssoc _ = internalError "readAssoc: no parse"
 
-instance A.ToJSON Associativity where
-  toJSON = A.toJSON . showAssoc
-
-instance A.FromJSON Associativity where
-  parseJSON = fmap readAssoc . A.parseJSON
-
 -- |
 -- Fixity data for infix operators
 --
@@ -69,9 +61,3 @@ instance NFData Fixity
 instance Binary Fixity where
   put (Fixity a b) = put a >> put b
   get = Fixity <$> get <*> get
-
-instance A.ToJSON Fixity where
-  toJSON (Fixity associativity precedence) =
-    A.object [ "associativity" .= associativity
-             , "precedence" .= precedence
-             ]

@@ -5,7 +5,7 @@ module Language.PureScript.Ide.Filter.Declaration
 import Protolude                     hiding (isPrefixOf)
 
 import Control.Monad.Fail (fail)
-import Data.Aeson (FromJSON(..), ToJSON(..), withText)
+import Language.PureScript.Json (FromJSON(..), ToJSON(..), withText)
 
 data DeclarationType
   = Value

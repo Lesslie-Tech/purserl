@@ -12,16 +12,13 @@
 -- The server accepting commands for psc-ide
 -----------------------------------------------------------------------------
 
-{-# LANGUAGE PackageImports #-}
-{-# LANGUAGE TemplateHaskell #-}
-
 module Command.Ide (command) where
 
 import Protolude
 
-import Data.Aeson qualified as Aeson
+import Language.PureScript.Json qualified as Aeson
 import Control.Concurrent.STM (newTVarIO)
-import "monad-logger" Control.Monad.Logger (MonadLogger, logDebug, logError, logInfo)
+import Language.PureScript.Ide.Logging (MonadLogger, logDebugN, logErrorN, logInfoN)
 import Data.IORef (newIORef)
 import Data.Text qualified as T
 import Data.Text.IO qualified as T
@@ -188,7 +185,7 @@ startServer port env = Network.withSocketsDo $ do
     loop sock = do
       accepted <- runExceptT (acceptCommand sock)
       case accepted of
-        Left err -> $(logError) err
+        Left err -> logErrorN err
         Right (cmd, h) -> do
           case decodeT cmd of
             Right cmd' -> do
@@ -204,7 +201,7 @@ startServer port env = Network.withSocketsDo $ do
                     Just (before, after) -> do
                       -- If the cache db file was changed outside of the IDE
                       -- we trigger a reset before processing the command
-                      $(logInfo) ("cachedb was changed from: " <> show before <> ", to: " <> show after)
+                      logInfoN ("cachedb was changed from: " <> show before <> ", to: " <> show after)
                       unless (isLoadAll cmd') $
                         void (handleCommand Reset *> handleCommand (LoadSync []))
                   handleCommand cmd'
@@ -214,7 +211,7 @@ startServer port env = Network.withSocketsDo $ do
               liftIO (hFlush stdout)
             Left err -> do
               let errMsg = "Parsing the command failed with:\n" <> err <> "\nCommand: " <> cmd
-              $(logError) errMsg
+              logErrorN errMsg
               liftIO $ do
                 catchGoneHandle (T.hPutStrLn h (encodeT (GeneralError errMsg)))
                 hFlush stdout
@@ -238,7 +235,7 @@ acceptCommand
   -> m (Text, Handle)
 acceptCommand sock = do
   h <- acceptConnection
-  $(logDebug) "Accepted a connection"
+  logDebugN "Accepted a connection"
   cmd' <- liftIO (catchJust
                   -- this means that the connection was
                   -- terminated without receiving any input
@@ -248,7 +245,7 @@ acceptCommand sock = do
   case cmd' of
     Nothing -> throwError "Connection was closed before any input arrived"
     Just cmd -> do
-      $(logDebug) ("Received command: " <> cmd)
+      logDebugN ("Received command: " <> cmd)
       pure (cmd, h)
   where
    acceptConnection = liftIO $ do

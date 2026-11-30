@@ -11,8 +11,8 @@ module Language.PureScript.Ide.Completion
 
 import Protolude hiding ((<&>), moduleName)
 
-import Control.Lens ((.~), (<&>), (^.))
-import Data.Aeson (FromJSON(..), withObject, (.!=), (.:?))
+import Data.Functor ((<&>))
+import Language.PureScript.Json (FromJSON(..), withObject, (.!=), (.:?))
 import Data.Map qualified as Map
 import Data.Text qualified as T
 import Language.PureScript qualified as P
@@ -87,14 +87,14 @@ groupCompletionReexports initial =
   where
     go (Match (moduleName, d@(IdeDeclarationAnn ann decl))) =
       let
-        origin = fromMaybe moduleName (ann ^. annExportedFrom)
+        origin = fromMaybe moduleName (annExportedFrom ann)
       in
         Map.alter
         (insertDeclaration moduleName origin d)
         (Namespaced (namespaceForDeclaration decl)
          (P.runModuleName origin <> "." <> identifierFromIdeDeclaration decl))
     insertDeclaration moduleName origin d old = case old of
-      Nothing -> Just ( Match (origin, d & idaAnnotation . annExportedFrom .~ Nothing)
+      Nothing -> Just ( Match (origin, d { idaAnnotation = (idaAnnotation d) { annExportedFrom = Nothing } })
                       , [moduleName]
                       )
       Just x -> Just (second (moduleName :) x)
@@ -107,11 +107,11 @@ completionFromMatch (Match (m, IdeDeclarationAnn ann decl), mns) =
   Completion {..}
   where
     (complIdentifier, complExpandedType) = case decl of
-      IdeDeclValue v -> (v ^. ideValueIdent . identT, v ^. ideValueType & prettyPrintTypeSingleLine)
-      IdeDeclType t -> (t ^. ideTypeName . properNameT, t ^. ideTypeKind & prettyPrintTypeSingleLine)
-      IdeDeclTypeSynonym s -> (s ^. ideSynonymName . properNameT, s ^. ideSynonymType & prettyPrintTypeSingleLine)
-      IdeDeclDataConstructor d -> (d ^. ideDtorName . properNameT, d ^. ideDtorType & prettyPrintTypeSingleLine)
-      IdeDeclTypeClass d -> (d ^. ideTCName . properNameT, d ^. ideTCKind & prettyPrintTypeSingleLine)
+      IdeDeclValue v -> (identT (ideValueIdent v), prettyPrintTypeSingleLine (ideValueType v))
+      IdeDeclType t -> (properNameT (ideTypeName t), prettyPrintTypeSingleLine (ideTypeKind t))
+      IdeDeclTypeSynonym s -> (properNameT (ideSynonymName s), prettyPrintTypeSingleLine (ideSynonymType s))
+      IdeDeclDataConstructor d -> (properNameT (ideDtorName d), prettyPrintTypeSingleLine (ideDtorType d))
+      IdeDeclTypeClass d -> (properNameT (ideTCName d), prettyPrintTypeSingleLine (ideTCKind d))
       IdeDeclValueOperator (IdeValueOperator op ref precedence associativity typeP) ->
         (P.runOpName op, maybe (showFixity precedence associativity (valueOperatorAliasT ref) op) prettyPrintTypeSingleLine typeP)
       IdeDeclTypeOperator (IdeTypeOperator op ref precedence associativity kind) ->
@@ -122,11 +122,11 @@ completionFromMatch (Match (m, IdeDeclarationAnn ann decl), mns) =
 
     complModule = P.runModuleName m
 
-    complType = maybe complExpandedType prettyPrintTypeSingleLine (_annTypeAnnotation ann)
+    complType = maybe complExpandedType prettyPrintTypeSingleLine (annTypeAnnotation ann)
 
-    complLocation = _annLocation ann
+    complLocation = annLocation ann
 
-    complDocumentation = _annDocumentation ann
+    complDocumentation = annDocumentation ann
 
     complDeclarationType = Just (declarationType decl)
 

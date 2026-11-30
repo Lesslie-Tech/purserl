@@ -6,11 +6,10 @@ module Language.PureScript.TypeChecker.Deriving (deriveInstance) where
 
 import Protolude hiding (Type)
 
-import Control.Lens (both, over)
 import Control.Monad.Error.Class (liftEither)
 import Control.Monad.Trans.Writer (Writer, WriterT, runWriter, runWriterT)
 import Control.Monad.Writer.Class (MonadWriter(..))
-import Data.Align (align, unalign)
+import Data.Bitraversable (bitraverse)
 import Data.Foldable (foldl1, foldr1)
 import Data.List (init, last, zipWith3, (!!))
 import Data.Map qualified as M
@@ -456,7 +455,25 @@ data ContravarianceSupport c = ContravarianceSupport
 -- | Return, if possible, a These the contents of which each satisfy the
 -- predicate.
 filterThese :: forall a. (a -> Bool) -> These a a -> Maybe (These a a)
-filterThese p = uncurry align . over both (mfilter p) . unalign . Just
+filterThese p = \case
+  This a -> This a <$ guard (p a)
+  That b -> That b <$ guard (p b)
+  These a b -> case (p a, p b) of
+    (True, True) -> Just (These a b)
+    (True, False) -> Just (This a)
+    (False, True) -> Just (That b)
+    (False, False) -> Nothing
+
+-- | Pairs up two optional values, if either is there.
+alignMaybe :: Maybe a -> Maybe b -> Maybe (These a b)
+alignMaybe (Just a) (Just b) = Just (These a b)
+alignMaybe (Just a) Nothing = Just (This a)
+alignMaybe Nothing (Just b) = Just (That b)
+alignMaybe Nothing Nothing = Nothing
+
+-- | Applies an action to both sides of a These.
+both :: Applicative f => (a -> f b) -> These a a -> f (These b b)
+both f = bitraverse f f
 
 validateParamsInTypeConstructors
   :: forall c
@@ -509,7 +526,7 @@ validateParamsInTypeConstructors derivingClass utc isBi CovariantClasses{..} con
           = assertNoParamUsedIn tyLArg *> tryMonoClasses ht tyArg
         where
         preferMonoClass f lUsage =
-          (if isNothing lUsage && hasInstance tcds ht monoClass then fmap MentionsParam else fmap f . align lUsage) <$> goCo tyArg
+          (if isNothing lUsage && hasInstance tcds ht monoClass then fmap MentionsParam else fmap f . alignMaybe lUsage) <$> goCo tyArg
 
       tryMonoClasses ht tyArg
         | hasInstance tcds ht monoClass

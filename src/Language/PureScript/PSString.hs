@@ -25,7 +25,6 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Word (Word16)
 import Numeric (showHex)
-import Data.Aeson qualified as A
 import Data.Hashable (hash)
 
 -- |
@@ -101,12 +100,6 @@ decodeStringEither (PSString t) = map Right (T.unpack t)
 
 decodeStringWithReplacement :: PSString -> String
 decodeStringWithReplacement (PSString t) = T.unpack t
-
-instance A.ToJSON PSString where
-  toJSON (PSString t) = A.toJSON t
-
-instance A.FromJSON PSString where
-  parseJSON a = mkString <$> A.parseJSON a
 
 -- |
 -- Pretty print a PSString, using PureScript escape sequences.

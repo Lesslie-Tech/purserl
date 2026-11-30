@@ -4,7 +4,7 @@ import Prelude
 
 import Control.Applicative (many)
 import Control.Monad (unless, when)
-import Data.Aeson qualified as Json
+import Language.PureScript.Json qualified as Json
 import Data.Bool (bool)
 import Data.ByteString.Lazy qualified as LB
 import Data.ByteString.Lazy.UTF8 qualified as LBU8

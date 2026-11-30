@@ -1,4 +1,4 @@
-{-# language PackageImports, BlockArguments #-}
+{-# language BlockArguments #-}
 
 module Language.PureScript.Ide.Externs
   ( readExternFile
@@ -11,15 +11,15 @@ import Control.DeepSeq (force)
 import Control.Exception qualified as Exception
 import Data.Binary qualified as Binary
 import Data.ByteString.Lazy qualified as BSL
-import Control.Lens (preview, view, (&), (^.))
-import "monad-logger" Control.Monad.Logger (MonadLogger, logErrorN)
+import Data.Function ((&))
+import Language.PureScript.Ide.Logging (MonadLogger, logErrorN)
 import Data.Text qualified as Text
 import Language.PureScript qualified as P
 import Language.PureScript.Erl qualified as Purserl
 import Language.PureScript.Make.Monad qualified as Make
 import Language.PureScript.Interning (intern)
 import Language.PureScript.Ide.Error (IdeError (..))
-import Language.PureScript.Ide.Types (IdeDataConstructor(..), IdeDeclaration(..), IdeDeclarationAnn(..), IdeType(..), IdeTypeClass(..), IdeTypeOperator(..), IdeTypeSynonym(..), IdeValue(..), IdeValueOperator(..), _IdeDeclType, anyOf, emptyAnn, ideTypeKind, ideTypeName)
+import Language.PureScript.Ide.Types (IdeDataConstructor(..), IdeDeclaration(..), IdeDeclarationAnn(..), IdeType(..), IdeTypeClass(..), IdeTypeOperator(..), IdeTypeSynonym(..), IdeValue(..), IdeValueOperator(..), asType, emptyAnn, ideTypeKind, ideTypeName)
 import Language.PureScript.Ide.Util (properNameT)
 
 readExternFile
@@ -89,21 +89,21 @@ resolveSynonymsAndClasses trs decls = foldr go decls trs
           Nothing ->
             acc
           Just tyDecl -> IdeDeclTypeClass
-            (IdeTypeClass tcn (tyDecl ^. ideTypeKind) [])
-            : filter (not . anyOf (_IdeDeclType . ideTypeName) (== P.coerceProperName tcn)) acc
+            (IdeTypeClass tcn (ideTypeKind tyDecl) [])
+            : filter (not . any ((== P.coerceProperName tcn) . ideTypeName) . asType) acc
       SynonymToResolve tn ty ->
         case findType tn acc of
           Nothing ->
             acc
           Just tyDecl ->
-            IdeDeclTypeSynonym (IdeTypeSynonym tn ty (tyDecl ^. ideTypeKind))
-            : filter (not . anyOf (_IdeDeclType . ideTypeName) (== tn)) acc
+            IdeDeclTypeSynonym (IdeTypeSynonym tn ty (ideTypeKind tyDecl))
+            : filter (not . any ((== tn) . ideTypeName) . asType) acc
 
 findType :: P.ProperName 'P.TypeName -> [IdeDeclaration] -> Maybe IdeType
 findType tn decls =
   decls
-    & mapMaybe (preview _IdeDeclType)
-    & find ((==) tn . view ideTypeName)
+    & mapMaybe asType
+    & find ((==) tn . ideTypeName)
 
 -- The Externs format splits information about synonyms across EDType
 -- and EDTypeSynonym declarations. For type classes it split them
@@ -123,14 +123,14 @@ convertDecl ed = case ed of
   -- because those are typechecker internal definitions that shouldn't
   -- be user facing
   P.EDType{..} -> Right do
-    guard (isNothing (Text.find (== '$') (edTypeName ^. properNameT)))
+    guard (isNothing (Text.find (== '$') (properNameT edTypeName)))
     Just (IdeDeclType (IdeType edTypeName edTypeKind []))
   P.EDTypeSynonym{..} ->
-    if isNothing (Text.find (== '$') (edTypeSynonymName ^. properNameT))
+    if isNothing (Text.find (== '$') (properNameT edTypeSynonymName))
       then Left (SynonymToResolve edTypeSynonymName edTypeSynonymType)
       else Right Nothing
   P.EDDataConstructor{..} -> Right do
-    guard (isNothing (Text.find (== '$') (edDataCtorName ^. properNameT)))
+    guard (isNothing (Text.find (== '$') (properNameT edDataCtorName)))
     Just
       (IdeDeclDataConstructor
         (IdeDataConstructor edDataCtorName edDataCtorTypeCtor edDataCtorType))

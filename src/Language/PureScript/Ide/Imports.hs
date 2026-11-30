@@ -26,7 +26,6 @@ module Language.PureScript.Ide.Imports
 
 import Protolude hiding (moduleName)
 
-import Control.Lens ((^.), (%~), ix)
 import Data.List (partition)
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
@@ -114,13 +113,24 @@ sliceImportSection fileLines = first (toS . CST.prettyPrintError . NE.head) $ do
       | c == lineLength l = P.SourcePos (l + 1) 1
       | otherwise = P.SourcePos l (c + 1)
     file = T.unlines fileLines
-    lineLength l = T.length (fileLines ^. ix (l - 1))
+    lineLength l = maybe 0 T.length (atIndex (l - 1) fileLines)
     sliceFile (P.SourcePos l1 c1) (P.SourcePos l2 c2) =
       fileLines
       & drop (l1 - 1)
       & take (l2 - l1 + 1)
-      & ix 0 %~ T.drop (c1 - 1)
-      & ix (l2 - l1) %~ T.take c2
+      & modifyAt 0 (T.drop (c1 - 1))
+      & modifyAt (l2 - l1) (T.take c2)
+
+atIndex :: Int -> [a] -> Maybe a
+atIndex i xs
+  | i < 0 = Nothing
+  | otherwise = listToMaybe (drop i xs)
+
+-- | Applies a function to the element at an index, if there is one.
+modifyAt :: Int -> (a -> a) -> [a] -> [a]
+modifyAt i f xs = case splitAt i xs of
+  (before, x : after) | i >= 0 -> before ++ f x : after
+  _ -> xs
 
 prettyPrintImport' :: Import -> Text
 prettyPrintImport' (Import mn idt qual) =

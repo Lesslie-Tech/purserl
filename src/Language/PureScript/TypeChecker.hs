@@ -10,7 +10,6 @@ module Language.PureScript.TypeChecker
 import Prelude
 import Protolude (headMay, maybeToLeft, ordNub)
 
-import Control.Lens ((^..), _2)
 import Control.Monad (when, unless, void, forM, zipWithM_)
 import Control.Monad.Error.Class (MonadError(..), liftEither)
 import Control.Monad.State.Class (MonadState(..), modify, gets)
@@ -260,7 +259,7 @@ typeCheckAll moduleName = traverse go
         dataDecls = mapMaybe toDataDecl tysList
         roleDecls = mapMaybe toRoleDecl tysList
         clss = mapMaybe toClassDecl tysList
-        bindingGroupNames = ordNub ((syns ^.. traverse . _2) ++ (dataDecls ^.. traverse . _2 . _2) ++ fmap coerceProperName (clss ^.. traverse . _2 . _2))
+        bindingGroupNames = ordNub ([n | (_, n, _, _) <- syns] ++ [n | (_, (_, n, _, _)) <- dataDecls] ++ [coerceProperName n | (_, (_, n, _, _, _)) <- clss])
         sss = fmap declSourceSpan tys
     warnAndRethrow (addHint (ErrorInDataBindingGroup bindingGroupNames) . addHint (PositionedError sss)) $ do
       env <- getEnv

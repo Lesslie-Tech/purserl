@@ -74,7 +74,6 @@ import Data.ByteString.Lazy (ByteString)
 import qualified Data.ByteString as BS
 import Data.Hashable (hash, hashWithSalt)
 import Data.IntMap.Strict qualified as IM
-import qualified Data.ByteArray.Encoding as BAE
 
 import System.IO.Unsafe (unsafePerformIO)
 import           System.Environment (lookupEnv)

@@ -5,7 +5,8 @@ import Prelude
 import Test.Hspec (Spec, it, shouldBe, shouldSatisfy)
 import Data.Either (isLeft)
 
-import Data.Aeson qualified as Json
+import Data.ByteString qualified as BS
+import Language.PureScript.Json qualified as Json
 import Language.PureScript qualified as P
 
 spec :: Spec
@@ -16,7 +17,7 @@ spec = do
     let modulePaths = (sourcesDir <>) <$> ["Module.purs", "Module2.purs", "Module3.purs"]
     let graphFixtureName = "graph.json"
 
-    graphFixture <- Json.decodeFileStrict' (baseDir <> graphFixtureName)
+    graphFixture <- either (const Nothing) Just . Json.eitherDecodeStrict <$> BS.readFile (baseDir <> graphFixtureName)
     eitherGraph <- fst <$> P.graph modulePaths
     case eitherGraph of
       Left err -> error $ "Graph creation failed. Errors: " <> show err

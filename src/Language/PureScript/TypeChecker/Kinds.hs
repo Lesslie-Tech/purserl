@@ -27,7 +27,7 @@ module Language.PureScript.TypeChecker.Kinds
 
 import Prelude
 
-import Control.Lens ((^.), _1, _2, _3)
+
 import Control.Monad (join, unless, void, when, (<=<))
 import Control.Monad.Error.Class (MonadError(..))
 import Control.Monad.State.Strict (MonadState, gets, modify)
@@ -610,7 +610,7 @@ kindOfData
   -> DataDeclarationArgs
   -> Check DataDeclarationResult
 kindOfData moduleName dataDecl =
-  head . (^. _2) <$> kindsOfAll moduleName [] [dataDecl] []
+  head . (\(_, b, _) -> b) <$> kindsOfAll moduleName [] [dataDecl] []
 
 inferDataDeclaration
   :: ModuleName
@@ -659,7 +659,7 @@ kindOfTypeSynonym
   -> TypeDeclarationArgs
   -> Check TypeDeclarationResult
 kindOfTypeSynonym moduleName typeDecl =
-  head . (^. _1) <$> kindsOfAll moduleName [typeDecl] [] []
+  head . (\(a, _, _) -> a) <$> kindsOfAll moduleName [typeDecl] [] []
 
 inferTypeSynonym
   :: ModuleName
@@ -765,7 +765,7 @@ kindOfClass
   -> ClassDeclarationArgs
   -> Check ClassDeclarationResult
 kindOfClass moduleName clsDecl =
-  head . (^. _3) <$> kindsOfAll moduleName [] [] [clsDecl]
+  head . (\(_, _, c) -> c) <$> kindsOfAll moduleName [] [] [clsDecl]
 
 inferClassDeclaration
   :: ModuleName

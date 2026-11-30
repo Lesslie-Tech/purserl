@@ -12,13 +12,12 @@ module Language.PureScript.Make.Cache
 
 import Prelude
 
-import Data.Aeson qualified as Aeson
-import Data.Align (align)
 import Data.Binary (Binary(..))
 import Data.ByteString qualified as BS
 import Data.Hashable (hashWithSalt)
 import Data.Map (Map)
 import Data.Map qualified as Map
+import Data.Map.Merge.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Monoid (All(..))
 import Data.Set (Set)
@@ -45,12 +44,6 @@ newtype ContentHash = ContentHash
   deriving (Show, Eq, Ord, NFData)
   deriving newtype (Binary)
 
-instance Aeson.ToJSON ContentHash where
-  toJSON = Aeson.toJSON . unContentHash
-
-instance Aeson.FromJSON ContentHash where
-  parseJSON = fmap ContentHash . Aeson.parseJSON
-
 -- No Binary instance for UTCTime in the boot 'binary' package (it doesn't
 -- depend on 'time'), so this is hand-written to let 'CacheInfo' derive
 -- Binary via its underlying Map.
@@ -68,7 +61,7 @@ type CacheDb = Map ModuleName CacheInfo
 newtype CacheInfo = CacheInfo
   { unCacheInfo :: Map FilePath (UTCTime, ContentHash) }
   deriving stock (Show)
-  deriving newtype (Eq, Ord, Semigroup, Monoid, Aeson.FromJSON, Aeson.ToJSON, Binary)
+  deriving newtype (Eq, Ord, Semigroup, Monoid, Binary)
 
 -- | Given a module name, and a map containing the associated input files
 -- together with current metadata i.e. timestamps and hashes, check whether the
@@ -101,7 +94,7 @@ checkChanged cacheDb mn basePath currentInfo = do
   let dbInfo = Map.delete recheckKey $ unCacheInfo $ fromMaybe mempty (Map.lookup mn cacheDb)
   (newInfo, isUpToDate) <-
     fmap mconcat $
-      for (Map.toList (align dbInfo currentInfo)) $ \(normaliseForCache basePath -> fp, aligned) -> do
+      for (Map.toList (alignMaps dbInfo currentInfo)) $ \(normaliseForCache basePath -> fp, aligned) -> do
         case aligned of
           This _ -> do
             -- One of the input files listed in the cache no longer exists;
@@ -164,3 +157,7 @@ normaliseForCache basePath fp =
         -- relative to the base that means it is not underneath
         -- the base path
         FilePath.normalise fp
+
+-- | Pairs up the entries of two maps by key, keeping the keys only one of them has.
+alignMaps :: Ord k => Map k a -> Map k b -> Map k (These a b)
+alignMaps = Map.merge (Map.mapMissing (const This)) (Map.mapMissing (const That)) (Map.zipWithMatched (const These))

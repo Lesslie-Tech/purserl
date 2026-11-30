@@ -2,18 +2,15 @@ module Language.PureScript.Graph (graph) where
 
 import Prelude
 
-import Data.Aeson qualified as Json
-import Data.Aeson.Key qualified as Json.Key
-import Data.Aeson.KeyMap qualified as Json.Map
 import Data.Map qualified as Map
 
 import Control.Monad (forM)
 import Control.Monad.Error.Class (liftEither)
-import Data.Aeson ((.=))
 import Data.Foldable (foldl')
 import Data.Map (Map)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
+import Data.Text qualified as T
 import System.IO.UTF8 (readUTF8FileT)
 
 import Language.PureScript.Crash qualified as Crash
@@ -23,6 +20,8 @@ import Language.PureScript.ModuleDependencies qualified as Dependencies
 import Language.PureScript.Options qualified as Options
 
 import Language.PureScript.Errors (MultipleErrors)
+import Language.PureScript.Json qualified as Json
+import Language.PureScript.Json ((.=))
 import Language.PureScript.Names (ModuleName, runModuleName)
 
 
@@ -43,14 +42,14 @@ moduleGraphToJSON
   :: Map ModuleName FilePath
   -> Dependencies.ModuleGraph
   -> Json.Value
-moduleGraphToJSON paths = Json.Object . foldl' insert mempty
+moduleGraphToJSON paths = Json.Object . foldl' insert Map.empty
   where
   insert :: Json.Object -> (ModuleName, [ModuleName]) -> Json.Object
-  insert obj (mn, depends) = Json.Map.insert (Json.Key.fromText (runModuleName mn)) value obj
+  insert obj (mn, depends) = Map.insert (runModuleName mn) value obj
     where
       path = fromMaybe (Crash.internalError "missing module name in graph") $ Map.lookup mn paths
       value = Json.object
-        [ "path"  .= path
+        [ "path"  .= T.pack path
         , "depends" .= fmap runModuleName depends
         ]
 

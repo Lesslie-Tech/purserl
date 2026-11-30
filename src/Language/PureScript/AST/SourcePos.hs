@@ -7,13 +7,12 @@ module Language.PureScript.AST.SourcePos where
 import Prelude
 
 import Control.DeepSeq (NFData)
-import Data.Aeson ((.=), (.:))
 import Data.Binary (Binary(..))
 import Data.Text (Text)
 import GHC.Generics (Generic)
 import Language.PureScript.Comments (Comment)
 import Language.PureScript.Interning (Intern(..))
-import Data.Aeson qualified as A
+import Language.PureScript.Json (ToJSON(..), object, (.=))
 import Data.Text qualified as T
 import System.FilePath (makeRelative)
 
@@ -52,14 +51,9 @@ displaySourcePosShort sp =
   T.pack (show (sourcePosLine sp)) <>
     ":" <> T.pack (show (sourcePosColumn sp))
 
-instance A.ToJSON SourcePos where
+instance ToJSON SourcePos where
   toJSON SourcePos{..} =
-    A.toJSON [sourcePosLine, sourcePosColumn]
-
-instance A.FromJSON SourcePos where
-  parseJSON arr = do
-    [line, col] <- A.parseJSON arr
-    return $ SourcePos line col
+    toJSON [sourcePosLine, sourcePosColumn]
 
 data SourceSpan = SourceSpan
   { spanName :: {-# UNPACK #-} !Text
@@ -90,31 +84,12 @@ displaySourceSpan relPath sp =
   T.pack (makeRelative relPath (T.unpack $ spanName sp)) <> ":" <>
     displayStartEndPosShort sp
 
-instance A.ToJSON SourceSpan where
+instance ToJSON SourceSpan where
   toJSON SourceSpan{..} =
-    A.object [ "name"  .= spanName
+    object [ "name"  .= spanName
              , "start" .= spanStart
              , "end"   .= spanEnd
              ]
-
-instance A.FromJSON SourceSpan where
-  parseJSON = A.withObject "SourceSpan" $ \o ->
-    SourceSpan     <$>
-      o .: "name"  <*>
-      o .: "start" <*>
-      o .: "end"
-
-instance A.ToJSON SourceAnn where
-  toJSON (SourceAnn ss c) =
-    A.object [ "ss"  .= ss
-             , "comments" .= c
-             ]
-
-instance A.FromJSON SourceAnn where
-  parseJSON = A.withObject "SourceAnn" $ \o ->
-    SourceAnn     <$>
-      o .: "ss"  <*>
-      o .: "comments"
 
 internalModuleSourceSpan :: T.Text -> SourceSpan
 internalModuleSourceSpan name = SourceSpan name (SourcePos 0 0) (SourcePos 0 0)

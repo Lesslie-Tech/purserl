@@ -12,15 +12,13 @@
 -- Interface for the psc-ide-server
 -----------------------------------------------------------------------------
 
-{-# LANGUAGE PackageImports #-}
-
 module Language.PureScript.Ide
        ( handleCommand
        ) where
 
 import Protolude hiding (moduleName)
 
-import "monad-logger" Control.Monad.Logger (MonadLogger, logWarnN)
+import Language.PureScript.Ide.Logging (MonadLogger, logWarnN)
 import Data.Map qualified as Map
 import Data.Text qualified as T
 import Language.PureScript qualified as P
@@ -84,7 +82,7 @@ handleCommand c = case c of
                     && identifierFromIdeDeclaration (discardAnn d) == ident) decls of
           Nothing -> throwError (GeneralError "Declaration not found")
           Just declaration -> do
-            let sourceModule = fromMaybe moduleName (declaration & _idaAnnotation & _annExportedFrom)
+            let sourceModule = fromMaybe moduleName (declaration & idaAnnotation & annExportedFrom)
             UsagesResult . foldMap toList <$> findUsages (discardAnn declaration) sourceModule) . Map.lookup moduleName
   Import fp outfp _ (AddImplicitImport mn) -> do
     rs <- addImplicitImport fp mn
@@ -186,7 +184,6 @@ findAllSourceFiles = do
     , pscExcludeGlobs = confGlobsExclude
     , pscWarnFileTypeNotFound = const $ pure ()
     }
-
 
 -- | Looks up the ExternsFiles for the given Modulenames and loads them into the
 -- server state. Then proceeds to parse all the specified sourcefiles and

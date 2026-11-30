@@ -32,11 +32,8 @@ module Language.PureScript.Ide.Util
 import Protolude                           hiding (decodeUtf8,
                                                       encodeUtf8, to)
 
-import Control.Lens (Getting, to, (^.))
-import Data.Aeson (FromJSON, ToJSON, eitherDecode, encode)
+import Language.PureScript.Json (FromJSON, ToJSON, decodeText, encodeText)
 import Data.Text qualified as T
-import Data.Text.Lazy qualified as TL
-import Data.Text.Lazy.Encoding             as TLE
 import Language.PureScript qualified as P
 import Language.PureScript.Ide.Error (IdeError(..))
 import Language.PureScript.Ide.Logging
@@ -46,13 +43,13 @@ import System.Directory (makeAbsolute)
 
 identifierFromIdeDeclaration :: IdeDeclaration -> Text
 identifierFromIdeDeclaration d = case d of
-  IdeDeclValue v -> v ^. ideValueIdent . identT
-  IdeDeclType t -> t ^. ideTypeName . properNameT
-  IdeDeclTypeSynonym s -> s ^. ideSynonymName . properNameT
-  IdeDeclDataConstructor dtor -> dtor ^. ideDtorName . properNameT
-  IdeDeclTypeClass tc -> tc ^. ideTCName . properNameT
-  IdeDeclValueOperator op -> op ^. ideValueOpName & P.runOpName
-  IdeDeclTypeOperator op -> op ^. ideTypeOpName & P.runOpName
+  IdeDeclValue v -> identT (ideValueIdent v)
+  IdeDeclType t -> properNameT (ideTypeName t)
+  IdeDeclTypeSynonym s -> properNameT (ideSynonymName s)
+  IdeDeclDataConstructor dtor -> properNameT (ideDtorName dtor)
+  IdeDeclTypeClass tc -> properNameT (ideTCName tc)
+  IdeDeclValueOperator op -> P.runOpName (ideValueOpName op)
+  IdeDeclTypeOperator op -> P.runOpName (ideTypeOpName op)
   IdeDeclModule name -> P.runModuleName name
 
 namespaceForDeclaration :: IdeDeclaration -> IdeNamespace
@@ -86,19 +83,19 @@ typeOperatorAliasT =
   P.showQualified P.runProperName
 
 encodeT :: (ToJSON a) => a -> Text
-encodeT = TL.toStrict . TLE.decodeUtf8 . encode
+encodeT = encodeText
 
 decodeT :: (FromJSON a) => Text -> Either Text a
-decodeT = first T.pack . eitherDecode . TLE.encodeUtf8 . TL.fromStrict
+decodeT = first T.pack . decodeText
 
-properNameT :: Getting r (P.ProperName a) Text
-properNameT = to P.runProperName
+properNameT :: P.ProperName a -> Text
+properNameT = P.runProperName
 
-identT :: Getting r P.Ident Text
-identT = to P.runIdent
+identT :: P.Ident -> Text
+identT = P.runIdent
 
-opNameT :: Getting r (P.OpName a) Text
-opNameT = to P.runOpName
+opNameT :: P.OpName a -> Text
+opNameT = P.runOpName
 
 ideReadFile'
   :: (MonadIO m, MonadError IdeError m)

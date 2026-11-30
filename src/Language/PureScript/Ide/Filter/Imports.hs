@@ -24,8 +24,8 @@ matchImport matchQualifier declMod (IdeDeclarationAnn _ decl) (Import importMod 
       && maybe True (dcname `elem`) dctors -- (..) or explicitly lists constructor
       
     matchRef (IdeDeclTypeClass (IdeTypeClass tcname _kind _instances)) (P.TypeClassRef _ tcname') = tcname == tcname'
-    matchRef (IdeDeclValueOperator (IdeValueOperator{ _ideValueOpName })) (P.ValueOpRef _ opname) = _ideValueOpName == opname
-    matchRef (IdeDeclTypeOperator (IdeTypeOperator{ _ideTypeOpName })) (P.TypeOpRef _ opname) = _ideTypeOpName == opname
+    matchRef (IdeDeclValueOperator (IdeValueOperator{ ideValueOpName })) (P.ValueOpRef _ opname) = ideValueOpName == opname
+    matchRef (IdeDeclTypeOperator (IdeTypeOperator{ ideTypeOpName })) (P.TypeOpRef _ opname) = ideTypeOpName == opname
     matchRef _ _ = False
 
 matchImport _ _ _ _ = False

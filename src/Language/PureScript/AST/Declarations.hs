@@ -1,5 +1,4 @@
 {-# LANGUAGE DeriveAnyClass #-}
-{-# LANGUAGE TemplateHaskell #-}
 
 -- |
 -- Data types for modules and declarations
@@ -15,7 +14,6 @@ import Data.Binary.Get (getWord8)
 import Data.Binary.Put (putWord8)
 import Data.Functor.Identity (Identity(..))
 
-import Data.Aeson.TH (Options(..), SumEncoding(..), defaultOptions, deriveJSON)
 import Data.Map qualified as M
 import Data.Text (Text)
 import Data.List.NonEmpty qualified as NEL
@@ -904,11 +902,6 @@ data PathNode t = Leaf t | Branch (PathTree t)
 newtype AssocList k t = AssocList { runAssocList :: [(k, t)] }
   deriving (Show, Eq, Ord, Foldable, Functor, Traversable)
   deriving newtype NFData
-
-$(deriveJSON (defaultOptions { sumEncoding = ObjectWithSingleField }) ''NameSource)
-$(deriveJSON (defaultOptions { sumEncoding = ObjectWithSingleField }) ''ExportSource)
-$(deriveJSON (defaultOptions { sumEncoding = ObjectWithSingleField }) ''DeclarationRef)
-$(deriveJSON (defaultOptions { sumEncoding = ObjectWithSingleField }) ''ImportDeclarationType)
 
 isTrueExpr :: Expr -> Bool
 isTrueExpr (Literal _ (BooleanLiteral True)) = True

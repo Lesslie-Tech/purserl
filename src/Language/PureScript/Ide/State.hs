@@ -12,7 +12,6 @@
 -- Functions to access psc-ide's state
 -----------------------------------------------------------------------------
 
-{-# LANGUAGE PackageImports #-}
 {-# LANGUAGE TypeApplications #-}
 
 module Language.PureScript.Ide.State
@@ -37,15 +36,13 @@ module Language.PureScript.Ide.State
   , resolveDataConstructorsForModule
   ) where
 
-import Protolude hiding (moduleName, unzip)
+import Protolude hiding (moduleName)
 
 import Control.Concurrent.STM (TVar, modifyTVar, readTVar, readTVarIO, writeTVar)
-import Control.Lens (Ixed(..), preview, view, (%~), (.~), (^.))
-import "monad-logger" Control.Monad.Logger (MonadLogger, logWarnN)
+import Language.PureScript.Ide.Logging (MonadLogger, logWarnN)
 import Data.IORef (readIORef, writeIORef)
 import Data.Map.Lazy qualified as Map
 import Data.Time.Clock (UTCTime)
-import Data.Zip (unzip)
 import Language.PureScript qualified as P
 import Language.PureScript.Externs (ExternsDeclaration(..), ExternsFile(..))
 import Language.PureScript.Make.Actions (cacheDbFile)
@@ -221,7 +218,8 @@ populateVolatileStateSTM ref = do
   -- through the repopulation
   rebuildCache <- vsCachedRebuild <$> getVolatileStateSTM ref
   let asts = map (extractAstInformation . fst) modules
-  let (moduleDeclarations, reexportRefs) = unzip (Map.map convertExterns externs)
+  let converted = Map.map convertExterns externs
+      (moduleDeclarations, reexportRefs) = (Map.map fst converted, Map.map snd converted)
       results =
         moduleDeclarations
         & map resolveDataConstructorsForModule
@@ -258,13 +256,13 @@ resolveLocationsForModule (defs, types) =
       annotateModule
       d
       where
-        annotateFunction x = IdeDeclarationAnn (ann { _annLocation = Map.lookup (IdeNamespaced IdeNSValue (P.runIdent x)) defs
-                                                    , _annTypeAnnotation = Map.lookup x types
+        annotateFunction x = IdeDeclarationAnn (ann { annLocation = Map.lookup (IdeNamespaced IdeNSValue (P.runIdent x)) defs
+                                                    , annTypeAnnotation = Map.lookup x types
                                                     })
-        annotateValue x = IdeDeclarationAnn (ann {_annLocation = Map.lookup (IdeNamespaced IdeNSValue x) defs})
-        annotateDataConstructor x = IdeDeclarationAnn (ann {_annLocation = Map.lookup (IdeNamespaced IdeNSValue x) defs})
-        annotateType x = IdeDeclarationAnn (ann {_annLocation = Map.lookup (IdeNamespaced IdeNSType x) defs})
-        annotateModule x = IdeDeclarationAnn (ann {_annLocation = Map.lookup (IdeNamespaced IdeNSModule x) defs})
+        annotateValue x = IdeDeclarationAnn (ann {annLocation = Map.lookup (IdeNamespaced IdeNSValue x) defs})
+        annotateDataConstructor x = IdeDeclarationAnn (ann {annLocation = Map.lookup (IdeNamespaced IdeNSValue x) defs})
+        annotateType x = IdeDeclarationAnn (ann {annLocation = Map.lookup (IdeNamespaced IdeNSType x) defs})
+        annotateModule x = IdeDeclarationAnn (ann {annLocation = Map.lookup (IdeNamespaced IdeNSModule x) defs})
 
 convertDeclaration'
   :: (P.Ident -> IdeDeclaration -> IdeDeclarationAnn)
@@ -278,19 +276,19 @@ convertDeclaration'
 convertDeclaration' annotateFunction annotateValue annotateDataConstructor annotateType annotateClass annotateModule d =
   case d of
     IdeDeclValue v ->
-      annotateFunction (v ^. ideValueIdent) d
+      annotateFunction (ideValueIdent v) d
     IdeDeclType t ->
-      annotateType (t ^. ideTypeName . properNameT) d
+      annotateType (properNameT (ideTypeName t)) d
     IdeDeclTypeSynonym s ->
-      annotateType (s ^. ideSynonymName . properNameT) d
+      annotateType (properNameT (ideSynonymName s)) d
     IdeDeclDataConstructor dtor ->
-      annotateDataConstructor (dtor ^. ideDtorName . properNameT) d
+      annotateDataConstructor (properNameT (ideDtorName dtor)) d
     IdeDeclTypeClass tc ->
-      annotateClass (tc ^. ideTCName . properNameT) d
+      annotateClass (properNameT (ideTCName tc)) d
     IdeDeclValueOperator operator ->
-      annotateValue (operator ^. ideValueOpName . opNameT) d
+      annotateValue (opNameT (ideValueOpName operator)) d
     IdeDeclTypeOperator operator ->
-      annotateType (operator ^. ideTypeOpName . opNameT) d
+      annotateType (opNameT (ideTypeOpName operator)) d
     IdeDeclModule mn ->
       annotateModule (P.runModuleName mn) d
 
@@ -343,7 +341,7 @@ resolveDocumentationForModule (P.Module _ moduleComments moduleName sdecls _) =
       docs :: P.Name -> Text
       docs ident = fromMaybe "" $ P.convertComments =<< Map.lookup ident comments
 
-      annotateValue ident = IdeDeclarationAnn (ann { _annDocumentation = Just $ docs ident })
+      annotateValue ident = IdeDeclarationAnn (ann { annDocumentation = Just $ docs ident })
 
 resolveInstances
   :: ModuleMap P.ExternsFile
@@ -370,15 +368,14 @@ resolveInstances externs declarations =
       -> ModuleMap [IdeDeclarationAnn]
     go (ideInstance, classModule, className) acc' =
       let
-        matchTC =
-          anyOf (idaDeclaration . _IdeDeclTypeClass . ideTCName) (== className)
-        updateDeclaration =
-          mapIf matchTC (idaDeclaration
-                         . _IdeDeclTypeClass
-                         . ideTCInstances
-                         %~ (ideInstance :))
+        matchTC = any ((== className) . ideTCName) . asTypeClass . idaDeclaration
+        addInstance ann = case idaDeclaration ann of
+          IdeDeclTypeClass tc ->
+            ann { idaDeclaration = IdeDeclTypeClass tc { ideTCInstances = ideInstance : ideTCInstances tc } }
+          _ -> ann
+        updateDeclaration = mapIf matchTC addInstance
       in
-        acc' & ix classModule %~ updateDeclaration
+        Map.adjust updateDeclaration classModule acc'
 
 resolveOperators
   :: ModuleMap [IdeDeclarationAnn]
@@ -392,7 +389,7 @@ resolveOperatorsForModule
   :: ModuleMap [IdeDeclarationAnn]
   -> [IdeDeclarationAnn]
   -> [IdeDeclarationAnn]
-resolveOperatorsForModule modules = map (idaDeclaration %~ resolveOperator)
+resolveOperatorsForModule modules = map (\ann -> ann { idaDeclaration = resolveOperator (idaDeclaration ann) })
   where
     getDeclarations :: P.ModuleName -> [IdeDeclaration]
     getDeclarations moduleName =
@@ -400,30 +397,29 @@ resolveOperatorsForModule modules = map (idaDeclaration %~ resolveOperator)
       & foldMap (map discardAnn)
 
     resolveOperator (IdeDeclValueOperator op)
-      | (P.Qualified (P.ByModuleName mn) (Left ident)) <- op ^. ideValueOpAlias =
+      | (P.Qualified (P.ByModuleName mn) (Left ident)) <- ideValueOpAlias op =
           let t = getDeclarations mn
-                  & mapMaybe (preview _IdeDeclValue)
-                  & filter (anyOf ideValueIdent (== ident))
-                  & map (view ideValueType)
+                  & mapMaybe asValue
+                  & filter ((== ident) . ideValueIdent)
+                  & map ideValueType
                   & listToMaybe
-          in IdeDeclValueOperator (op & ideValueOpType .~ t)
-      | (P.Qualified (P.ByModuleName mn) (Right dtor)) <- op ^. ideValueOpAlias =
+          in IdeDeclValueOperator op { ideValueOpType = t }
+      | (P.Qualified (P.ByModuleName mn) (Right dtor)) <- ideValueOpAlias op =
           let t = getDeclarations mn
-                  & mapMaybe (preview _IdeDeclDataConstructor)
-                  & filter (anyOf ideDtorName (== dtor))
-                  & map (view ideDtorType)
+                  & mapMaybe asDataConstructor
+                  & filter ((== dtor) . ideDtorName)
+                  & map ideDtorType
                   & listToMaybe
-          in IdeDeclValueOperator (op & ideValueOpType .~ t)
+          in IdeDeclValueOperator op { ideValueOpType = t }
     resolveOperator (IdeDeclTypeOperator op)
-      | P.Qualified (P.ByModuleName mn) properName <- op ^. ideTypeOpAlias =
+      | P.Qualified (P.ByModuleName mn) properName <- ideTypeOpAlias op =
           let k = getDeclarations mn
-                  & mapMaybe (preview _IdeDeclType)
-                  & filter (anyOf ideTypeName (== properName))
-                  & map (view ideTypeKind)
+                  & mapMaybe asType
+                  & filter ((== properName) . ideTypeName)
+                  & map ideTypeKind
                   & listToMaybe
-          in IdeDeclTypeOperator (op & ideTypeOpKind .~ k)
+          in IdeDeclTypeOperator op { ideTypeOpKind = k }
     resolveOperator x = x
-
 
 mapIf :: Functor f => (b -> Bool) -> (b -> b) -> f b -> f b
 mapIf p f = map (\x -> if p x then f x else x)
@@ -432,17 +428,17 @@ resolveDataConstructorsForModule
   :: [IdeDeclarationAnn]
   -> [IdeDeclarationAnn]
 resolveDataConstructorsForModule decls =
-  map (idaDeclaration %~ resolveDataConstructors) decls
+  map (\ann -> ann { idaDeclaration = resolveDataConstructors (idaDeclaration ann) }) decls
   where
     resolveDataConstructors :: IdeDeclaration -> IdeDeclaration
     resolveDataConstructors decl = case decl of
       IdeDeclType ty ->
-        IdeDeclType (ty & ideTypeDtors .~ fromMaybe [] (Map.lookup (ty ^. ideTypeName) dtors))
+        IdeDeclType ty { ideTypeDtors = fromMaybe [] (Map.lookup (ideTypeName ty) dtors) }
       _ ->
         decl
 
     dtors =
       decls
-      & mapMaybe (preview (idaDeclaration . _IdeDeclDataConstructor))
+      & mapMaybe (asDataConstructor . idaDeclaration)
       & foldr (\(IdeDataConstructor name typeName type') ->
                   Map.insertWith (<>) typeName [(name, type')]) Map.empty

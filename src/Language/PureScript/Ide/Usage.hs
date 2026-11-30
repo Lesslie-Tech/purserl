@@ -8,7 +8,6 @@ module Language.PureScript.Ide.Usage
 
 import Protolude hiding (moduleName)
 
-import Control.Lens (preview)
 import Data.Map qualified as Map
 import Data.Set qualified as Set
 import Language.PureScript qualified as P
@@ -56,9 +55,9 @@ findReexportingModules (moduleName, declaration) decls =
   Map.keys (Map.filter (any hasReexport) decls)
   where
     hasReexport d =
-      (d & _idaDeclaration & identifierFromIdeDeclaration) == identifierFromIdeDeclaration declaration
-      && (d & _idaAnnotation & _annExportedFrom) == Just moduleName
-      && (d & _idaDeclaration & namespaceForDeclaration) == namespaceForDeclaration declaration
+      (d & idaDeclaration & identifierFromIdeDeclaration) == identifierFromIdeDeclaration declaration
+      && (d & idaAnnotation & annExportedFrom) == Just moduleName
+      && (d & idaDeclaration & namespaceForDeclaration) == namespaceForDeclaration declaration
 
 directDependants :: IdeDeclaration -> ModuleMap P.Module -> P.ModuleName -> ModuleMap (NonEmpty Search)
 directDependants declaration modules mn = Map.mapMaybe (nonEmpty . go) modules
@@ -84,30 +83,30 @@ directDependants declaration modules mn = Map.mapMaybe (nonEmpty . go) modules
 matchesRef :: IdeDeclaration -> P.DeclarationRef -> Bool
 matchesRef declaration ref = case declaration of
   IdeDeclValue valueDecl -> case ref of
-    P.ValueRef _ i -> i == _ideValueIdent valueDecl
+    P.ValueRef _ i -> i == ideValueIdent valueDecl
     _ -> False
   IdeDeclType typeDecl -> case ref of
-    P.TypeRef _ tn _ -> tn == _ideTypeName typeDecl
+    P.TypeRef _ tn _ -> tn == ideTypeName typeDecl
     _ -> False
   IdeDeclTypeSynonym synonym -> case ref of
-    P.TypeRef _ tn _ -> tn == _ideSynonymName synonym
+    P.TypeRef _ tn _ -> tn == ideSynonymName synonym
     _ -> False
   IdeDeclDataConstructor dtor -> case ref of
     P.TypeRef _ tn dtors
     -- We check if the given data constructor constructs the type imported
     -- here.
     -- This way we match `Just` with an import like `import Data.Maybe (Maybe(..))`
-      | _ideDtorTypeName dtor == tn ->
-          maybe True (elem (_ideDtorName dtor)) dtors
+      | ideDtorTypeName dtor == tn ->
+          maybe True (elem (ideDtorName dtor)) dtors
     _ -> False
   IdeDeclTypeClass typeClass -> case ref of
-    P.TypeClassRef _ name -> name == _ideTCName typeClass
+    P.TypeClassRef _ name -> name == ideTCName typeClass
     _ -> False
   IdeDeclValueOperator valueOperator -> case ref of
-    P.ValueOpRef _ opName -> opName == _ideValueOpName valueOperator
+    P.ValueOpRef _ opName -> opName == ideValueOpName valueOperator
     _ -> False
   IdeDeclTypeOperator typeOperator -> case ref of
-    P.TypeOpRef _ opName -> opName == _ideTypeOpName typeOperator
+    P.TypeOpRef _ opName -> opName == ideTypeOpName typeOperator
     _ -> False
   IdeDeclModule m -> case ref of
     P.ModuleRef _ mn -> m == mn
@@ -139,23 +138,23 @@ applySearch module_ search =
 
     goExpr scope expr = case expr of
       P.Var sp i
-        | Just ideValue <- preview _IdeDeclValue (P.disqualify search)
+        | Just ideValue <- asValue (P.disqualify search)
         , P.isQualified search
-          || not (P.LocalIdent (_ideValueIdent ideValue) `Set.member` scope) ->
+          || not (P.LocalIdent (ideValueIdent ideValue) `Set.member` scope) ->
           [sp | map P.runIdent i == map identifierFromIdeDeclaration search]
       P.Constructor sp name
-        | Just ideDtor <- traverse (preview _IdeDeclDataConstructor) search ->
-          [sp | name == map _ideDtorName ideDtor]
+        | Just ideDtor <- traverse asDataConstructor search ->
+          [sp | name == map ideDtorName ideDtor]
       P.Op sp opName
-        | Just ideOp <- traverse (preview _IdeDeclValueOperator) search ->
-          [sp | opName == map _ideValueOpName ideOp]
+        | Just ideOp <- traverse asValueOperator search ->
+          [sp | opName == map ideValueOpName ideOp]
       _ -> []
 
     goBinder _ binder = case binder of
       P.ConstructorBinder sp ctorName _
-        | Just ideDtor <- traverse (preview _IdeDeclDataConstructor) search ->
-          [sp | ctorName == map _ideDtorName ideDtor]
+        | Just ideDtor <- traverse asDataConstructor search ->
+          [sp | ctorName == map ideDtorName ideDtor]
       P.OpBinder sp opName
-        | Just op <- traverse (preview _IdeDeclValueOperator) search ->
-          [sp | opName == map _ideValueOpName op]
+        | Just op <- traverse asValueOperator search ->
+          [sp | opName == map ideValueOpName op]
       _ -> []

@@ -1,4 +1,4 @@
-{-# language PackageImports, TemplateHaskell, BlockArguments #-}
+{-# language BlockArguments #-}
 
 module Language.PureScript.Ide.Rebuild
   ( rebuildFileSync
@@ -8,7 +8,6 @@ module Language.PureScript.Ide.Rebuild
 
 import Protolude hiding (moduleName)
 
-import "monad-logger" Control.Monad.Logger (LoggingT, MonadLogger, logDebug)
 import Data.List qualified as List
 import Data.Map.Lazy qualified as M
 import Data.Set qualified as S
@@ -20,7 +19,7 @@ import Language.PureScript.Make.Cache (CacheInfo(..), normaliseForCache)
 import Language.PureScript.CST qualified as CST
 
 import Language.PureScript.Ide.Error (IdeError(..))
-import Language.PureScript.Ide.Logging (labelTimespec, logPerf, runLogger)
+import Language.PureScript.Ide.Logging (LoggingT, MonadLogger, labelTimespec, logDebugN, logPerf, runLogger)
 import Language.PureScript.Ide.State (cacheRebuild, getExternFiles, insertExterns, insertModule, populateVolatileState, updateCacheTimestamp)
 import Language.PureScript.Ide.Types (Ide, IdeConfiguration(..), IdeEnvironment(..), ModuleMap, Success(..))
 import Language.PureScript.Ide.Util (ideReadFile)
@@ -164,7 +163,7 @@ rebuildModuleOpen makeEnv externs m = void $ runExceptT do
     Left _ ->
       throwError (GeneralError "Failed when rebuilding with open exports")
     Right result -> do
-      $(logDebug)
+      logDebugN
         ("Setting Rebuild cache: " <> P.runModuleName (P.efModuleName result))
       cacheRebuild result
 

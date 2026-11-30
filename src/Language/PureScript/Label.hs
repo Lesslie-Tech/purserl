@@ -6,7 +6,6 @@ import Control.DeepSeq (NFData)
 import Data.Binary (Binary(..))
 import Data.Monoid ()
 import Data.String (IsString(..))
-import Data.Aeson qualified as A
 
 import Language.PureScript.PSString (PSString)
 import Language.PureScript.Interning (Intern(..))
@@ -16,7 +15,7 @@ import Language.PureScript.Interning (Intern(..))
 -- because records are indexable by PureScript strings at runtime.
 --
 newtype Label = Label { runLabel :: PSString }
-  deriving (Show, Eq, Ord, IsString, Semigroup, Monoid, A.ToJSON, A.FromJSON, Generic)
+  deriving (Show, Eq, Ord, IsString, Semigroup, Monoid, Generic)
 
 instance NFData Label
 instance Intern Label

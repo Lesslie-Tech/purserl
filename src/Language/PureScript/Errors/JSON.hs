@@ -1,16 +1,16 @@
-{-# LANGUAGE TemplateHaskell #-}
+{-# LANGUAGE RecordWildCards #-}
 
 module Language.PureScript.Errors.JSON where
 
 import Prelude
 
-import Data.Aeson.TH qualified as A
 import Data.List.NonEmpty qualified as NEL
 import qualified System.Console.ANSI as ANSI
 import Data.Text (Text)
 import Data.Text qualified as T
 
 import Language.PureScript qualified as P
+import Language.PureScript.Json (ToJSON(..), object, (.=))
 
 data ErrorPosition = ErrorPosition
   { startLine :: Int
@@ -40,11 +40,37 @@ data JSONResult = JSONResult
   , errors :: [JSONError]
   } deriving (Show, Eq)
 
-$(A.deriveJSON A.defaultOptions ''ErrorPosition)
-$(A.deriveJSON A.defaultOptions ''ErrorSuggestion)
-$(A.deriveJSON A.defaultOptions ''JSONError)
-$(A.deriveJSON A.defaultOptions ''JSONResult)
+instance ToJSON ErrorPosition where
+  toJSON ErrorPosition{..} = object
+    [ "startLine" .= startLine
+    , "startColumn" .= startColumn
+    , "endLine" .= endLine
+    , "endColumn" .= endColumn
+    ]
 
+instance ToJSON ErrorSuggestion where
+  toJSON ErrorSuggestion{..} = object
+    [ "replacement" .= replacement
+    , "replaceRange" .= replaceRange
+    ]
+
+instance ToJSON JSONError where
+  toJSON JSONError{..} = object
+    [ "position" .= position
+    , "message" .= T.pack message
+    , "errorCode" .= errorCode
+    , "errorLink" .= errorLink
+    , "filename" .= fmap T.pack filename
+    , "moduleName" .= moduleName
+    , "suggestion" .= suggestion
+    , "allSpans" .= allSpans
+    ]
+
+instance ToJSON JSONResult where
+  toJSON JSONResult{..} = object
+    [ "warnings" .= warnings
+    , "errors" .= errors
+    ]
 
 toJSONErrors :: Maybe (ANSI.ColorIntensity, ANSI.Color) -> Bool -> P.Level -> [(FilePath, Text)] -> P.MultipleErrors -> [JSONError]
 toJSONErrors maybeCodeColor verbose level files = map (toJSONError maybeCodeColor verbose level files) . P.runMultipleErrors

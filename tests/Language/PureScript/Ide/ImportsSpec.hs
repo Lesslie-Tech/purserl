@@ -112,13 +112,13 @@ spec = do
     let simpleFileImports = let (_, _, i, _) = testSliceImportSection simpleFile in i
         hidingFileImports = let (_, _, i, _) = testSliceImportSection hidingFile in i
         addValueImport i mn q is =
-          prettyPrintImportSection (addExplicitImport' (_idaDeclaration (Test.ideValue i Nothing)) mn q is)
+          prettyPrintImportSection (addExplicitImport' (idaDeclaration (Test.ideValue i Nothing)) mn q is)
         addOpImport op mn q is =
-          prettyPrintImportSection (addExplicitImport' (_idaDeclaration (Test.ideValueOp op (P.Qualified (P.byMaybeModuleName q) (Left "")) 2 Nothing Nothing)) mn q is)
+          prettyPrintImportSection (addExplicitImport' (idaDeclaration (Test.ideValueOp op (P.Qualified (P.byMaybeModuleName q) (Left "")) 2 Nothing Nothing)) mn q is)
         addDtorImport i t mn q is =
-          prettyPrintImportSection (addExplicitImport' (_idaDeclaration (Test.ideDtor i t Nothing)) mn q is)
+          prettyPrintImportSection (addExplicitImport' (idaDeclaration (Test.ideDtor i t Nothing)) mn q is)
         addTypeImport i mn q is =
-          prettyPrintImportSection (addExplicitImport' (_idaDeclaration (Test.ideType i Nothing [])) mn q is)
+          prettyPrintImportSection (addExplicitImport' (idaDeclaration (Test.ideType i Nothing [])) mn q is)
         qualify s = Just (Test.mn s)
     it "adds an implicit unqualified import to a file without any imports" $
       shouldBe
@@ -289,10 +289,10 @@ spec = do
     let Right (_, _, baseImports, _) = sliceImportSection $ withImports ["import Control.Monad (ap)"]
         moduleName = P.moduleNameFromString "Control.Monad"
         addImport imports import' = addExplicitImport' import' moduleName Nothing imports
-        valueImport ident = _idaDeclaration (Test.ideValue ident Nothing)
-        typeImport name = _idaDeclaration (Test.ideType name Nothing [])
-        classImport name = _idaDeclaration (Test.ideTypeClass name P.kindType [])
-        dtorImport name typeName = _idaDeclaration (Test.ideDtor name typeName Nothing)
+        valueImport ident = idaDeclaration (Test.ideValue ident Nothing)
+        typeImport name = idaDeclaration (Test.ideType name Nothing [])
+        classImport name = idaDeclaration (Test.ideTypeClass name P.kindType [])
+        dtorImport name typeName = idaDeclaration (Test.ideDtor name typeName Nothing)
         -- expect any list of provided identifiers, when imported, to come out as specified
         expectSorted imports expected = shouldBe
           (ordNub $ map

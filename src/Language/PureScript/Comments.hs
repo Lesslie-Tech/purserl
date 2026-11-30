@@ -1,5 +1,3 @@
-{-# LANGUAGE TemplateHaskell #-}
-
 -- |
 -- Defines the types of source code comments
 --
@@ -17,7 +15,6 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Generics (Generic)
 
-import Data.Aeson.TH (Options(..), SumEncoding(..), defaultOptions, deriveJSON)
 import Language.PureScript.Interning (Intern(..))
 
 data Comment
@@ -27,8 +24,6 @@ data Comment
 
 instance NFData Comment
 instance Intern Comment
-
-$(deriveJSON (defaultOptions { sumEncoding = ObjectWithSingleField }) ''Comment)
 
 -- |
 -- Extract a documentation string (the @|@-prefixed lines) from a list of

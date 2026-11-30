@@ -1,8 +1,7 @@
-{-# LANGUAGE PackageImports    #-}
 module Language.PureScript.Ide.Test where
 
 import Control.Concurrent.STM (newTVarIO, readTVarIO)
-import "monad-logger" Control.Monad.Logger (NoLoggingT(..))
+import Language.PureScript.Ide.Logging (NoLoggingT(..))
 import Data.IORef (newIORef)
 import Data.Map qualified as Map
 import Language.PureScript.Ide (handleCommand)
@@ -46,10 +45,10 @@ volatileState s ds =
     decls = map (first P.moduleNameFromString) ds
 
 annLoc :: IdeDeclarationAnn -> P.SourceSpan -> IdeDeclarationAnn
-annLoc (IdeDeclarationAnn a d) loc = IdeDeclarationAnn a {_annLocation = Just loc} d
+annLoc (IdeDeclarationAnn a d) loc = IdeDeclarationAnn a {annLocation = Just loc} d
 
 annExp :: IdeDeclarationAnn -> Text -> IdeDeclarationAnn
-annExp (IdeDeclarationAnn a d) e = IdeDeclarationAnn a {_annExportedFrom = Just (mn e)} d
+annExp (IdeDeclarationAnn a d) e = IdeDeclarationAnn a {annExportedFrom = Just (mn e)} d
 
 
 ida :: IdeDeclaration -> IdeDeclarationAnn

@@ -3,7 +3,6 @@ module TestAst where
 
 import Protolude hiding (Constraint, Type, (:+))
 
-import Control.Lens ((+~))
 import Control.Newtype (ala')
 import Generic.Random (genericArbitraryRecG, genericArbitraryUG, listOf', uniform, withBaseCase, (:+)(..))
 import Test.Hspec (Spec, describe, it)
@@ -12,7 +11,7 @@ import Test.QuickCheck (Arbitrary(..), Gen, Property, Testable, counterexample, 
 import Language.PureScript.Label (Label(..))
 import Language.PureScript.Names (pattern ByNullSourcePos, OpName(..), OpNameType(..), ProperName(..), ProperNameType(..), Qualified(..))
 import Language.PureScript.PSString (PSString)
-import Language.PureScript.Types (Constraint, ConstraintData, SkolemScope(..), Type(..), TypeVarVisibility(..), WildcardData, annForType, everythingOnTypes, everythingWithContextOnTypes, everywhereOnTypes, everywhereOnTypesM, everywhereOnTypesTopDownM, getAnnForType)
+import Language.PureScript.Types (Constraint, ConstraintData, SkolemScope(..), Type(..), TypeVarVisibility(..), WildcardData, everythingOnTypes, setAnnForType, everythingWithContextOnTypes, everywhereOnTypes, everywhereOnTypesM, everywhereOnTypesTopDownM, getAnnForType)
 
 spec :: Spec
 spec = do
@@ -32,7 +31,7 @@ everywhereOnTypesSpec :: ((Type Int -> Type Int) -> Type Int -> Type Int) -> Spe
 everywhereOnTypesSpec everywhereOnTypesUnderTest = do
   it "should visit each type once" $
     forAllShrink (genTypeAnnotatedWith (pure 0) (pure 1)) subterms $ \t ->
-      all (== 1) `isSatisfiedBy` everywhereOnTypesUnderTest (annForType +~ 1) t
+      all (== 1) `isSatisfiedBy` everywhereOnTypesUnderTest (\ty -> setAnnForType (getAnnForType ty + 1) ty) t
 
 everythingOnTypesSpec :: (([Int] -> [Int] -> [Int]) -> (Type Int -> [Int]) -> Type Int -> [Int]) -> Spec
 everythingOnTypesSpec everythingOnTypesUnderTest = do

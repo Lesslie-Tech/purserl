@@ -8,8 +8,6 @@ import Control.Monad (unless)
 import Data.Binary (Binary(..))
 import Data.Binary.Get (getWord8)
 import Data.Binary.Put (putWord8)
-import Data.Aeson ((.=), (.:))
-import Data.Aeson qualified as A
 import Data.Foldable (find, fold)
 import Data.Functor ((<&>))
 import Data.IntMap.Strict qualified as IM
@@ -93,18 +91,6 @@ instance Intern FunctionalDependency
 instance Binary FunctionalDependency where
   put (FunctionalDependency a b) = put a >> put b
   get = FunctionalDependency <$> get <*> get
-
-instance A.FromJSON FunctionalDependency where
-  parseJSON = A.withObject "FunctionalDependency" $ \o ->
-    FunctionalDependency
-      <$> o .: "determiners"
-      <*> o .: "determined"
-
-instance A.ToJSON FunctionalDependency where
-  toJSON FunctionalDependency{..} =
-    A.object [ "determiners" .= fdDeterminers
-             , "determined" .= fdDetermined
-             ]
 
 -- | The initial environment with no values and only the default javascript types defined
 initEnvironment :: Environment
@@ -324,15 +310,6 @@ instance Binary DataDeclType where
 showDataDeclType :: DataDeclType -> Text
 showDataDeclType Data = "data"
 showDataDeclType Newtype = "newtype"
-
-instance A.ToJSON DataDeclType where
-  toJSON = A.toJSON . showDataDeclType
-
-instance A.FromJSON DataDeclType where
-  parseJSON = A.withText "DataDeclType" $ \case
-    "data" -> return Data
-    "newtype" -> return Newtype
-    other -> fail $ "invalid type: '" ++ T.unpack other ++ "'"
 
 -- | Kind of ground types
 kindType :: SourceType

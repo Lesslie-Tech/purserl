@@ -1,5 +1,3 @@
-{-# LANGUAGE TemplateHaskell #-}
-
 -- |
 -- Data types for names
 --
@@ -7,18 +5,13 @@ module Language.PureScript.Names where
 
 import Prelude
 
-import Control.Applicative ((<|>))
 import Control.Monad.Supply.Class (MonadSupply(..))
 import Control.DeepSeq (NFData)
 import Data.Binary (Binary(..))
 import Data.Binary.Get (getWord8)
 import Data.Binary.Put (putWord8)
-import Data.Functor.Contravariant (contramap)
-import Data.Vector qualified as V
 
 import GHC.Generics (Generic)
-import Data.Aeson (FromJSON(..), FromJSONKey(..), Options(..), SumEncoding(..), ToJSON(..), ToJSONKey(..), defaultOptions, parseJSON2, toJSON2, withArray)
-import Data.Aeson.TH (deriveJSON)
 import Data.Text (Text)
 import Data.Text qualified as T
 
@@ -149,12 +142,6 @@ instance Binary (OpName a) where
   put (OpName t) = put t
   get = OpName <$> get
 
-instance ToJSON (OpName a) where
-  toJSON = toJSON . runOpName
-
-instance FromJSON (OpName a) where
-  parseJSON = fmap OpName . parseJSON
-
 showOp :: OpName a -> Text
 showOp op = "(" <> runOpName op <> ")"
 
@@ -181,12 +168,6 @@ instance Intern (ProperName a)
 instance Binary (ProperName a) where
   put (ProperName t) = put t
   get = ProperName <$> get
-
-instance ToJSON (ProperName a) where
-  toJSON = toJSON . runProperName
-
-instance FromJSON (ProperName a) where
-  parseJSON = fmap ProperName . parseJSON
 
 -- |
 -- The closed set of proper name types.
@@ -323,40 +304,6 @@ isUnqualified = not . isQualified
 isQualifiedWith :: ModuleName -> Qualified a -> Bool
 isQualifiedWith mn (Qualified (ByModuleName mn') _) = mn == mn'
 isQualifiedWith _ _ = False
-
-instance ToJSON a => ToJSON (Qualified a) where
-  toJSON (Qualified qb a) = case qb of
-    ByModuleName mn -> toJSON2 (mn, a)
-    BySourcePos ss -> toJSON2 (ss, a)
-
-instance FromJSON a => FromJSON (Qualified a) where
-  parseJSON v = byModule <|> bySourcePos <|> byMaybeModuleName'
-    where
-    byModule = do
-      (mn, a) <- parseJSON2 v
-      pure $ Qualified (ByModuleName mn) a
-    bySourcePos = do
-      (ss, a) <- parseJSON2 v
-      pure $ Qualified (BySourcePos ss) a
-    byMaybeModuleName' = do
-      (mn, a) <- parseJSON2 v
-      pure $ Qualified (byMaybeModuleName mn) a
-
-instance ToJSON ModuleName where
-  toJSON (ModuleName name) = toJSON (T.splitOn "." name)
-
-instance FromJSON ModuleName where
-  parseJSON = withArray "ModuleName" $ \names -> do
-    names' <- traverse parseJSON names
-    pure (ModuleName (T.intercalate "." (V.toList names')))
-
-instance ToJSONKey ModuleName where
-  toJSONKey = contramap runModuleName toJSONKey
-
-instance FromJSONKey ModuleName where
-  fromJSONKey = fmap moduleNameFromString fromJSONKey
-
-$(deriveJSON (defaultOptions { sumEncoding = ObjectWithSingleField }) ''Ident)
 
 -- | The operators with a built-in meaning in patterns. They are written
 -- unqualified, and mean the same whatever is in scope.
