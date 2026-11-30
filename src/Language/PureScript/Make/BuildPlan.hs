@@ -25,7 +25,7 @@ import Prelude
 
 import Data.Binary qualified as Binary
 import Control.Monad.IO.Class (liftIO)
-import Control.Concurrent.Async.Lifted as A
+import Control.Concurrent.Async qualified as Async
 import Control.Concurrent.Lifted as C
 import Control.Exception.Lifted (onException)
 import Control.Monad.Base (liftBase)
@@ -376,6 +376,10 @@ anyDepChanged moduleName graph buildPlan = do
               Just ExternsChanged -> pure (DepsChangedPleaseRebuildIfNeeded a)
   f deps
 
+-- | Runs an action for every element at the same time, and returns the results in order.
+forConcurrently :: MonadBaseControl IO m => [a] -> (a -> m b) -> m [b]
+forConcurrently xs f = liftBaseWith (\run -> Async.forConcurrently xs (run . f)) >>= traverse restoreM
+
 -- | Constructs a BuildPlan for the given module graph.
 --
 -- The given MakeActions are used to collect various timestamps in order to
@@ -396,9 +400,9 @@ construct2 ma@MakeActions{..} cacheDb (sorted, graph) = do
   let sortedModuleNames = map (getModuleName . CST.resPartial) sorted
   env <- C.newMVar primEnv
   idx <- C.newMVar 1
-  cacheChanged <- A.forConcurrently sortedModuleNames (getRebuildStatusIsUpToDate ma cacheDb)
+  cacheChanged <- forConcurrently sortedModuleNames (getRebuildStatusIsUpToDate ma cacheDb)
   (if and cacheChanged then (do
-    prebuiltOrMissing <- A.forConcurrently sortedModuleNames $ \mn -> do
+    prebuiltOrMissing <- forConcurrently sortedModuleNames $ \mn -> do
       mts <- getOutputTimestamp mn
       (_, mexts) <- readExterns mn
       pure (mn, Prebuilt <$> mts <*> mexts)

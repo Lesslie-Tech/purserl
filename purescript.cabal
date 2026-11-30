@@ -151,7 +151,7 @@ common defaults
     dlist ==1.0.*,
     filepath >=1.4.2.2 && <1.5,
     Glob >=0.10.2 && <0.11,
-    lifted-async >=0.10.2.2 && <0.11,
+    async >=2.2.4 && <2.3,
     lifted-base >=0.2.3.12 && <0.3,
     monad-control >=1.0.3.1 && <1.1,
     mtl >=2.3.1,
