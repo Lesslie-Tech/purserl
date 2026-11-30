@@ -12,7 +12,7 @@ import Data.Foldable (fold)
 import Options.Applicative qualified as Opts
 import System.Environment (getArgs)
 import System.IO qualified as IO
-import Text.PrettyPrint.ANSI.Leijen qualified as Doc
+import Options.Applicative.Help.Pretty qualified as Doc
 import Version (versionString)
 
 
@@ -36,11 +36,11 @@ main = do
             "For example, `purs compile --help` displays options specific to the `compile` command."
         , Doc.hardline
         , Doc.hardline
-        , Doc.text $ "purs " ++ versionString
+        , Doc.pretty ("purs " ++ versionString)
         ]
 
     para :: String -> Doc.Doc
-    para = foldr ((Doc.</>) . Doc.text) Doc.empty . words
+    para = foldr (\w rest -> Doc.pretty w <> Doc.softline <> rest) mempty . words
 
     -- | Displays full command help when invoked with no arguments.
     execParserPure :: Opts.ParserInfo a -> [String] -> Opts.ParserResult a

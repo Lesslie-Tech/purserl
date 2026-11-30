@@ -22,7 +22,7 @@ module Language.PureScript.Ide.SourceFile
 
 import Protolude
 
-import Control.Parallel.Strategies (withStrategy, parList, rseq)
+import Language.PureScript.Parallel (sparkEach)
 import Data.Map qualified as Map
 import Language.PureScript qualified as P
 import Language.PureScript.CST qualified as CST
@@ -45,7 +45,7 @@ parseModulesFromFiles paths = do
   pure (inParallel (map (uncurry parseModule) files))
   where
     inParallel :: [Either e (k, a)] -> [Either e (k, a)]
-    inParallel = withStrategy (parList rseq)
+    inParallel = sparkEach identity
 
 -- | Extracts AST information from a parsed module
 extractAstInformation

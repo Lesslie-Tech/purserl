@@ -155,7 +155,6 @@ common defaults
     lifted-base >=0.2.3.12 && <0.3,
     monad-control >=1.0.3.1 && <1.1,
     mtl >=2.3.1,
-    parallel >=3.2.2.0 && <3.3,
     parsec >=3.1.15.0 && <3.2,
     process ==1.6.25.0,
     protolude >=0.3.1 && <0.4,
@@ -271,6 +270,7 @@ library
     Language.PureScript.Pretty.Types
     Language.PureScript.Pretty.Values
     Language.PureScript.PSString
+    Language.PureScript.Parallel
     Language.PureScript.Renamer
     Language.PureScript.Roles
     Language.PureScript.Sugar
@@ -354,7 +354,6 @@ executable purs
   main-is: Main.hs
   ghc-options: -fno-warn-unused-do-bind -threaded -rtsopts "-with-rtsopts=-maxN8 -A96m -qn8" -Wno-unused-packages
   build-depends:
-    ansi-wl-pprint >=1.0.2,
     network >=3.2.7.0,
     optparse-applicative >=0.18.1.0,
     purescript

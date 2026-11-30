@@ -21,7 +21,7 @@ module Language.PureScript.CST
 import Prelude hiding (lex)
 
 import Control.Monad.Error.Class (MonadError(..))
-import Control.Parallel.Strategies (withStrategy, parList, evalTuple2, r0, rseq)
+import Language.PureScript.Parallel (sparkEach)
 import Data.List.NonEmpty qualified as NE
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -99,4 +99,4 @@ toPositionedWarning name perr =
   E.ErrorMessage [E.positionedError $ sourceSpan (T.pack name) $ errRange perr] (E.WarningParsingCSTModule perr)
 
 inParallel :: [(k, Either (NE.NonEmpty ParserError) a)] -> [(k, Either (NE.NonEmpty ParserError) a)]
-inParallel = withStrategy (parList (evalTuple2 r0 rseq))
+inParallel = sparkEach snd
