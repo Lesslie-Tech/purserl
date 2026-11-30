@@ -8,6 +8,7 @@ import Prelude
 
 import Control.Monad (unless)
 import Control.Monad.RWS (MonadState(..), MonadTrans(..), RWST)
+import Control.Monad.Reader (ReaderT)
 import Control.Monad.State (StateT)
 import Control.Monad.State.Strict qualified as Strict
 import Control.Monad.Supply (SupplyT(..))
@@ -30,6 +31,7 @@ instance Monad m => MonadSupply (SupplyT m) where
     return n
   peek = SupplyT get
 
+instance MonadSupply m => MonadSupply (ReaderT r m)
 instance MonadSupply m => MonadSupply (StateT s m)
 instance MonadSupply m => MonadSupply (Strict.StateT s m)
 instance (Monoid w, MonadSupply m) => MonadSupply (WriterT w m)

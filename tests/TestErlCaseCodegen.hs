@@ -105,3 +105,44 @@ spec = describe "Case expressions in Erlang" $ do
       ]
       ["{ p, V@", "{ p, A_x, "]
       ["'P'()", "'Q'()", "'N'()", "'P'/0", "'N'/0", "{ p, fun"]
+
+  it "makes a local function that is always applied a fun taking all its arguments, with no curried calls" $
+    expectErlang
+      [ "dropAll :: List Int -> List Int -> List Int",
+        "dropAll a0 b0 = go a0 b0",
+        "  where",
+        "  go a b = case a of",
+        "    _ : t -> go t b",
+        "    _ -> b"
+      ]
+      ["fun C_go(D_a, E_b) ->", "C_go(F_t, E_b)"]
+      ["@fi", "@f =", ")("]
+
+  it "makes a local function that calls itself a named fun when it is also passed on" $
+    expectErlang
+      [ "apply :: (List Int -> List Int) -> List Int -> List Int",
+        "apply f x = f x",
+        "escapes :: List Int -> List Int",
+        "escapes l = apply go l",
+        "  where",
+        "  go x = case x of",
+        "    _ : t -> go t",
+        "    _ -> x"
+      ]
+      ["fun "]
+      ["@fi", "@f ="]
+
+  it "keeps mutually recursive local functions apart from the rest" $
+    expectErlang
+      [ "isEmpty :: List Int -> Boolean",
+        "isEmpty l0 = ev l0",
+        "  where",
+        "  ev l = case l of",
+        "    _ : t -> od t",
+        "    _ -> true",
+        "  od l = case l of",
+        "    _ : t -> ev t",
+        "    _ -> false"
+      ]
+      ["@fi"]
+      []

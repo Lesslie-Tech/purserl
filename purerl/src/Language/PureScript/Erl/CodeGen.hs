@@ -17,7 +17,7 @@ where
 import Control.Applicative ((<|>))
 import Control.Monad (foldM, guard, replicateM, unless)
 import Control.Monad.Error.Class (MonadError (..))
-import Control.Monad.Reader (MonadReader (..))
+import Control.Monad.Reader (MonadReader (..), ReaderT, runReaderT)
 import Control.Monad.Supply.Class (MonadSupply (fresh), bumpToNextRoundNumber)
 import Language.PureScript.Erl.Make.Monad (Make)
 import Control.Monad.Writer.Strict (MonadWriter (..), WriterT (runWriterT))
@@ -331,7 +331,10 @@ findArities mn decls (CodegenEnvironment _ explicitArities _ _) foreignExports =
 -- module.
 type ErlM = P.SupplyT Make
 
-type ErlW = WriterT MultipleErrors ErlM
+-- | The local functions in scope that take all their arguments at once, with the number of arguments.
+type LocalArities = M.Map Ident Int
+
+type ErlW = ReaderT LocalArities (WriterT MultipleErrors ErlM)
 
 moduleToErl ::
   CodegenEnvironment ->
@@ -340,7 +343,7 @@ moduleToErl ::
   ErlM ([(Atom, Int)], [Erl], [Erl], [Erl], [(Atom, Int)], [Erl]) -- , Map Atom Int)
 moduleToErl codegenEnv m@(Module _ _ mn _ _ _ _ _ _) foreignExports =
   rethrow (addHint (ErrorInModule mn)) $ do
-    (res, warnings) <- runWriterT $ moduleToErl' codegenEnv m foreignExports
+    (res, warnings) <- runWriterT $ runReaderT (moduleToErl' codegenEnv m foreignExports) M.empty
     tell warnings
     pure res
 
@@ -660,8 +663,15 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
           else ([], res2, etypeEnv)
 
     bindToErl :: Bind Ann -> ErlW (Erl -> Erl)
-    bindToErl bind =
+    bindToErl bind = do
+      locals <- ask
       case bind of
+        NonRec (ss,_,_) ident val
+          | Just k <- M.lookup ident locals -> ELet <$> uncurriedLocal ss ident k val
+        -- A function calling only itself is a named fun.
+        Rec [(((ss,_,_), ident), val)]
+          | Just k <- M.lookup ident locals -> ELet <$> uncurriedLocal ss ident k val
+          | Abs {} <- val -> ELet . EVarBind (identToVar ident) <$> valueToErl'' ss (Just ident) val
         NonRec (ss,_,_) ident val -> do
           b <- EVarBind (identToVar ident) <$> valueToErl'' ss (Just ident) val
           pure (if isFallbackVar (identToVar ident) then letContinuation b else ELet b)
@@ -693,6 +703,21 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
 
           pure $ \innermost -> s1 (s2 innermost)
 
+
+    -- A local function taking its first @k@ arguments at once, as a named fun so it can call itself.
+    uncurriedLocal :: SourceSpan -> Ident -> Int -> Expr Ann -> ErlW Erl
+    uncurriedLocal ss ident k val = do
+      let (params, inner) = peel k val
+          peel 0 e = ([], e)
+          peel n (Abs _ a e) = first (a :) (peel (n - 1) e)
+          peel _ e = ([], e)
+          paramVar = \case
+            UnusedIdent -> "_"
+            Ident "$__unused" -> "_"
+            a -> identToVar a
+          v = identToVar ident
+      ret <- valueToErl2 ss Nothing inner
+      pure $ EVarBind v (EFunFull (Just v) [(EFunBinder (map (EVar . paramVar) params), ret)])
 
     qualifiedToVar (Qualified _ ident) = identToVar ident
 
@@ -782,7 +807,11 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
                           Just IsSyntheticApp -> SyntheticApp
                           _ -> RegularApp
       args' <- mapM (valueToErl2 ann Nothing) args
+      locals <- ask
       case f of
+        Var _ (Qualified (P.BySourcePos _) x)
+          | Just k <- M.lookup x locals, length args >= k ->
+            return $ curriedApp (drop k args') $ EApp eMeta (EVar (identToVar x)) (take k args')
         Var (_, _, Just IsNewtype) _ ->
           return $ head args'
         Var (_, _, Just (IsConstructor _ fields)) (Qualified _ ident)
@@ -962,10 +991,11 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
               _ -> EBinPrefix prefix rest'
 
     valueToErl'' ann _ (Let _ ds val) = do
-      ds2 <- mapM bindToErl ds
-      ret <- valueToErl2 ann Nothing val
-      let ds3 = foldr ($) ret ds2
-      pure ds3
+      let eligible x = x `notElem` topLevelNames && not (isFallbackVar (identToVar x))
+      local (M.union (uncurriedLocals eligible ds val)) $ do
+        ds2 <- mapM bindToErl ds
+        ret <- valueToErl2 ann Nothing val
+        pure (foldr ($) ret ds2)
 
     valueToErl'' ann _ (Constructor (_, _, Just IsNewtype) _ _ _) = error "newtype ctor"
     valueToErl'' ann _ (Constructor _ _ (ProperName ctor) fields) =
@@ -1068,6 +1098,81 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
 -- | The variable of a fall-through fun made by the pattern guard desugaring: called with a dummy argument.
 isFallbackVar :: T.Text -> Bool
 isFallbackVar v = "@Fallback" `T.isInfixOf` v
+
+-- | The local functions of a let that are only ever applied, with the number of arguments they take at once: the
+-- fewest any use gives, but no more than the function has lambdas. The binding is a fun of that many arguments.
+uncurriedLocals :: (Ident -> Bool) -> [Bind Ann] -> Expr Ann -> M.Map Ident Int
+uncurriedLocals eligible binds body = M.fromList (catMaybes (zipWith candidate [1 ..] binds))
+  where
+    candidate :: Int -> Bind Ann -> Maybe (Ident, Int)
+    candidate next bind = do
+      (x, v, own) <- case bind of
+        NonRec _ x v -> Just (x, v, [])
+        Rec [((_, x), v)] -> Just (x, v, [v])
+        Rec _ -> Nothing
+      guard (eligible x && countLambdas v > 0)
+      counts <- concat <$> traverse (localCallArities x) (own ++ concatMap bindExprs (drop next binds) ++ [body])
+      guard (not (null counts))
+      pure (x, minimum (countLambdas v : counts))
+
+countLambdas :: Expr Ann -> Int
+countLambdas (Abs _ _ e) = 1 + countLambdas e
+countLambdas _ = 0
+
+bindExprs :: Bind Ann -> [Expr Ann]
+bindExprs (NonRec _ _ e) = [e]
+bindExprs (Rec bs) = map snd bs
+
+-- | The numbers of arguments a local name is applied to in an expression. Nothing if it is used any other way, or if
+-- the name is bound again in there.
+localCallArities :: Ident -> Expr Ann -> Maybe [Int]
+localCallArities x = go
+  where
+    go = \case
+      Literal _ lit -> case lit of
+        ListLiteral es -> goAll es
+        ObjectLiteral fs -> goAll (map snd fs)
+        _ -> Just []
+      Constructor {} -> Just []
+      Accessor _ _ e -> go e
+      ObjectUpdate _ e _ us -> goAll (e : map snd us)
+      Abs _ a e
+        | a == x -> Nothing
+        | otherwise -> go e
+      e@App {} -> case unApplied e [] of
+        (Var _ (Qualified (P.BySourcePos _) y), args) | y == x -> (length args :) <$> goAll args
+        (f, args) -> goAll (f : args)
+      Var _ (Qualified (P.BySourcePos _) y) | y == x -> Nothing
+      Var {} -> Just []
+      Case _ es alts
+        | any (elem x . concatMap binderIdents . caseAlternativeBinders) alts -> Nothing
+        | otherwise -> goAll (es ++ concatMap alternativeExprs alts)
+      Let _ bs e
+        | any (elem x . bound) bs -> Nothing
+        | otherwise -> goAll (concatMap bindExprs bs ++ [e])
+    goAll es = concat <$> traverse go es
+    bound = \case
+      NonRec _ i _ -> [i]
+      Rec bs -> map (snd . fst) bs
+    alternativeExprs (CaseAlternative _ (Right e)) = [e]
+    alternativeExprs (CaseAlternative _ (Left ges)) = concatMap (\(g, e) -> [g, e]) ges
+    unApplied (App _ f a) args = unApplied f (a : args)
+    unApplied f args = (f, args)
+
+binderIdents :: Binder a -> [Ident]
+binderIdents = \case
+  NullBinder _ -> []
+  LiteralBinder _ lit -> case lit of
+    ListLiteral bs -> concatMap binderIdents bs
+    ObjectLiteral fs -> concatMap (binderIdents . snd) fs
+    _ -> []
+  VarBinder _ i -> [i]
+  ConstructorBinder _ _ _ bs -> concatMap binderIdents bs
+  NamedBinder _ i b -> i : binderIdents b
+  ConsBinder _ a b -> binderIdents a ++ binderIdents b
+  StringPrefixBinder _ _ b -> binderIdents b
+  MapEntryBinder _ a b -> binderIdents a ++ binderIdents b
+  AndBinder _ a b -> binderIdents a ++ binderIdents b
 
 -- | Binds a fall-through fun (a @Cont@ or @Fallback@) around @rest@. One that is called once, or whose body is
 -- tiny, is inlined at its calls; a @Fallback@ that stays takes no argument.
