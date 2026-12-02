@@ -146,3 +146,35 @@ spec = describe "Case expressions in Erlang" $ do
       ]
       ["@fi"]
       []
+
+  it "evaluates the expression of a wildcard let binding and drops one that has nothing to evaluate" $
+    expectErlang
+      [ "spin :: Int -> Int",
+        "spin n = spin n",
+        "call :: Int -> Int",
+        "call x =",
+        "  let _ = spin x",
+        "  in x",
+        "check :: Int -> Int",
+        "check x =",
+        "  let _ = case x of",
+        "        0 -> spin x",
+        "        _ -> x",
+        "  in x",
+        "twice :: Int -> Int",
+        "twice x =",
+        "  let",
+        "    _ = spin x",
+        "    _ = spin (spin x)",
+        "  in x",
+        "nothing :: Int -> Int",
+        "nothing x =",
+        "  let _ = x",
+        "  in x"
+      ]
+      [ "call(A_x) ->\n  spin(A_x),\n  A_x",
+        "check(A_x) ->\n  case A_x of\n    0 ->\n      spin(A_x);",
+        "twice(A_x) ->\n  spin(A_x),\n  spin(spin(A_x)),\n  A_x",
+        "nothing(A_x) ->\n  A_x."
+      ]
+      []

@@ -48,6 +48,16 @@ desugarCaseGuards declarations = parU declarations go
       let (f, _, _) = everywhereOnValuesM return (desugarGuardedExprs (declSourceSpan d)) return
       in f d
 
+-- | An expression that is cheap and has nothing to evaluate for its effect, so a case on it can be rewritten freely.
+isTrivialExpr :: Expr -> Bool
+isTrivialExpr (Var _ _) = True
+isTrivialExpr (Literal _ _) = True
+isTrivialExpr (Accessor _ e) = isTrivialExpr e
+isTrivialExpr (Parens e) = isTrivialExpr e
+isTrivialExpr (PositionedValue _ _ e) = isTrivialExpr e
+isTrivialExpr (TypedValue _ e _) = isTrivialExpr e
+isTrivialExpr _ = False
+
 -- |
 -- Desugar case with pattern guards and pattern clauses to a
 -- series of nested case expressions.
@@ -72,14 +82,6 @@ desugarGuardedExprs ss (Case scrut alternatives)
   where
     isGuarded (CaseAlternative _ [MkUnguarded _]) = False
     isGuarded _ = True
-
-    isTrivialExpr (Var _ _) = True
-    isTrivialExpr (Literal _ _) = True
-    isTrivialExpr (Accessor _ e) = isTrivialExpr e
-    isTrivialExpr (Parens e) = isTrivialExpr e
-    isTrivialExpr (PositionedValue _ _ e) = isTrivialExpr e
-    isTrivialExpr (TypedValue _ e _) = isTrivialExpr e
-    isTrivialExpr _ = False
 
 desugarGuardedExprs ss (Case scrut alternatives) = do
   (decls, e) <- desugarCase ss scrut alternatives
@@ -280,10 +282,10 @@ desugarCase ss scrut alternatives =
     -- case expressions with a single alternative which have
     -- a NullBinder occur frequently after desugaring
     -- complex guards. This function removes these superfluous
-    -- cases.
+    -- cases, unless a scrutinee has to be evaluated (@_ = e@ in a let).
     optimize :: Expr -> Expr
-    optimize (Case _ [CaseAlternative vb [MkUnguarded v]])
-      | all isNullBinder vb = v
+    optimize (Case sc [CaseAlternative vb [MkUnguarded v]])
+      | all isTrivialExpr sc, all isNullBinder vb = v
       where
         isNullBinder NullBinder = True
         isNullBinder (PositionedBinder _ _ b) = isNullBinder b
