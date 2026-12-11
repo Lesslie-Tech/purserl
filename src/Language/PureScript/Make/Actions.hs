@@ -31,7 +31,7 @@ import Data.Text.Encoding qualified as TE
 import Data.Time.Clock (UTCTime)
 import Language.PureScript.CoreFn qualified as CF
 import Language.PureScript.Crash (internalError)
-import Language.PureScript.Errors (MultipleErrors, SimpleErrorMessage(..), errorMessage, errorMessage')
+import Language.PureScript.Errors (MultipleErrors, SimpleErrorMessage(..), addHint, errorMessage')
 import Language.PureScript.Externs (ExternsFile, externsFileName)
 -- import Language.PureScript.Make.Monad (Make, copyFile, getTimestamp, getTimestampMaybe, hashFile, makeIO, readExternsFile, readJSONFile, readTextFile, writeBinaryFile, writeJSONFile, writeTextFile)
 import Language.PureScript.Make.Monad
@@ -390,7 +390,7 @@ buildMakeActions outputDir filePathMap foreigns usePrefix mExternsMemCache =
                     (Options False False codegenTargets)
                     erlM
               tell (fromErlErrors [ErrorInModule mn, at] warnings)
-              either (throwError . fromErlErrors [at]) pure l
+              either (throwError . fromErlErrors [ErrorInModule mn, at]) pure l
 
         SupplyT.mapSupplyT
           f
@@ -472,11 +472,10 @@ buildMakeActions outputDir filePathMap foreigns usePrefix mExternsMemCache =
           case mn `M.lookup` erlForeigns of
             Just path
               | not $ requiresForeign m ->
-                  tell $ errorMessage $ UnnecessaryFFIModule mn path
+                  tell $ ffiError m $ UnnecessaryFFIModule mn path
               | otherwise -> pure ()
-            Nothing -> do
-              when (requiresForeign m) $ liftIO $ print ("PossiblyMissingFFIModule", "required", requiresForeign m, "mn", mn, "foreignFile", foreignFile, "modules", M.keys erlForeigns)
-              when (requiresForeign m) $ throwError . errorMessage $ MissingFFIModule mn
+            Nothing ->
+              when (requiresForeign m) $ throwError . ffiError m $ MissingFFIModule mn
           for_ (mn `M.lookup` erlForeigns) $ \path ->
             copyFile path foreignFile
 
@@ -492,6 +491,11 @@ buildMakeActions outputDir filePathMap foreigns usePrefix mExternsMemCache =
 
   writeCacheDb :: CacheDb -> Make ()
   writeCacheDb = writeCacheDb' outputDir
+
+-- | An FFI error located at the module, with its source span and module name
+-- so that JSON consumers (purerlex) get a filename, position and module.
+ffiError :: CF.Module CF.Ann -> SimpleErrorMessage -> MultipleErrors
+ffiError m = addHint (ErrorInModule (CF.moduleName m)) . errorMessage' (CF.moduleSourceSpan m)
 
 -- | Checks that a module has a foreign file if and only if it needs one, and
 -- (if a path maker is supplied) copies the foreign file to the output
@@ -509,10 +513,10 @@ ffiCodegen' foreigns makeOutputPath m =
   case mn `M.lookup` foreigns of
     Just path
       | not $ requiresForeign m ->
-          tell $ errorMessage' (CF.moduleSourceSpan m) $ UnnecessaryFFIModule mn path
+          tell $ ffiError m $ UnnecessaryFFIModule mn path
       | otherwise ->
           for_ makeOutputPath (\outputFilename -> copyFile path (outputFilename mn "foreign.erl"))
-    Nothing | requiresForeign m -> throwError . errorMessage' (CF.moduleSourceSpan m) $ MissingFFIModule mn
+    Nothing | requiresForeign m -> throwError . ffiError m $ MissingFFIModule mn
             | otherwise -> return ()
   where
   mn = CF.moduleName m

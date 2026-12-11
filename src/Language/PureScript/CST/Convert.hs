@@ -704,10 +704,10 @@ convertExport fileName export = case export of
   ann = sourceSpan fileName . toSourceRange $ exportRange export
 
 convertModule :: T.Text -> Module a -> AST.Module
-convertModule fileName module'@(Module _ _ modName exps _ imps decls _) = do
+convertModule fileName (Module _ modKw modName exps _ imps decls _) = do
   let
-    -- ann = let Pos.SourceAnn a b = moduleRange module' in sourceAnnCommented fileName a b
-    Pos.SourceAnn ss comments = uncurry (sourceAnnCommented fileName) $ moduleRange module'
+    -- The module span is just `module Name`, so module-level errors highlight the header, not the whole file.
+    Pos.SourceAnn ss comments = sourceAnnCommented fileName modKw (nameTok modName)
     imps' = importCtr. convertImportDecl fileName <$> imps
     decls' = convertDeclaration fileName =<< decls
     exps' = map (convertExport fileName) . toList . wrpValue <$> exps
