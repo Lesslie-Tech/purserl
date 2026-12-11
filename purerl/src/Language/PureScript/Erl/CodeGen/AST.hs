@@ -517,7 +517,6 @@ everything (<>.) f = go
   go e0@(ELet a b) = f e0 <>. go a <>. go b
   go e0@(ERawErlangSource _ binds) = foldl (<>.) (f e0) (map (go . snd) binds)
   go e0@(EMaybe _ steps final) = foldl (<>.) (f e0) (concatMap (\(p, e) -> maybe [] (pure . go) p <> [go e]) steps <> [go final])
-  -- go other = f other
 
   go e0@(EVar {}) = f e0
   go e0@(EAtomLiteral {}) = f e0

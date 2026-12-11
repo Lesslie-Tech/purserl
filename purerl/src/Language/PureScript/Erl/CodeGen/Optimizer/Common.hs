@@ -97,18 +97,11 @@ replaceIdents unfilteredVars = go
     -- -- Vars are *not* fresh inf case binders
     goCase :: (EBinder, Erl) -> (EBinder, Erl)
     goCase (EBinder e, e') = (EBinder (go e), go e')
-    -- goCase (EGuardedBinder e (Guard eg), e') = (EGuardedBinder (go e) (Guard $ go eg), go e')
 
     goFunHead :: (EFunBinder, Erl) -> (EFunBinder, Erl)
     goFunHead (EFunBinder es, e) = (EFunBinder es, replaceIdents vars' e)
       where
         vars' = filter (\(var, _) -> not $ any (occurs var) es) vars
-{-
-    goFunHead (EFunBinder es g, e) = (EFunBinder es g', replaceIdents vars' e)
-      where
-        vars' = filter (\(var, _) -> not $ any (occurs var) es) vars
-        g' = (\(Guard eg) -> Just $ Guard $ replaceIdents vars' eg) =<< g
--}
 
 -- | Replaces the variables of every case arm's pattern, and of the patterns in function heads, that the body
 -- doesn't use by @_@. A parameter that is just a variable keeps its name.

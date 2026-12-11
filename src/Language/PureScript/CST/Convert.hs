@@ -369,9 +369,6 @@ convertExpr fileName = go
     expr@(ExprLet _ (LetIn _ as _ b)) -> do
       let ann = uncurry (sourceAnnCommented fileName) $ exprRange expr
       positionedSA ann . AST.Let AST.FromLet (convertLetBinding fileName <$> NE.toList as) $ go b
-    -- expr@(ExprWhere _ (Where a _ bs)) -> do
-    --   let ann = uncurry (sourceAnnCommented fileName) $ exprRange expr
-    --   positionedSA ann . AST.Let AST.FromWhere (goLetBinding <$> bs) $ go a
     expr@(ExprDo _ (DoBlock kw stmts)) -> do
       let ann = uncurry (sourceAnnCommented fileName) $ exprRange expr
       positionedSA ann . AST.Do (moduleName $ tokValue kw) $ goDoStatement <$> NE.toList stmts

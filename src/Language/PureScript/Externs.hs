@@ -1710,36 +1710,6 @@ moduleToExternsFile upstreamDBs (Module ss _comments mn decls (Just exports)) en
   let dbDeps = dbDeps0 { _tyClassInstanceDecls = M.mapKeysWith (<>) (\k -> M.findWithDefault k k renamedInstanceKeys) (_tyClassInstanceDecls dbDeps0) } in
   let csdbDeps = flip execState mempty $ evalStateT (toCS dbDeps) emptyTypeRefsMemo in
   let efOurCacheShapes = dbDeps & dbToOpaque & dbOpaqueIsctExports ("self", mn) upstreamDBs exportedThings in
-  -- let efUpstreamReExports = buildEfUpstreamReExports upstream exports mempty mempty in
-  -- let !_ = trace (sShow ("###moduleToExternsFile findExportedThings", mn, exportedThings)) () in
-{-
-  let !_ = trace (show ("###moduleToExternsFile mn", mn)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.BoundValueDeclaration", M.lookup "BoundValueDeclaration" sds)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.BindingGroupDeclaration", M.lookup "BindingGroupDeclaration" sds)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.ExternDeclaration", M.lookup "ExternDeclaration" sds)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.ExternDataDeclaration", M.lookup "ExternDataDeclaration" sds)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.FixityDeclaration", M.lookup "FixityDeclaration" sds)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.ImportDeclaration", M.lookup "ImportDeclaration" sds)) () in
--}
-  -- let !_ = trace (sShow ("###moduleToExternsFile decls.TypeClassDeclaration", M.lookup "TypeClassDeclaration" sds)) () in
-  -- let !_ = trace (sShow ("###moduleToExternsFile decls.TypeInstanceDeclaration", M.lookup "TypeInstanceDeclaration" sds)) () in
-{-
-  let !_ = trace (show ("###moduleToExternsFile decls.DataDeclaration", M.lookup "DataDeclaration" sds)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.DataBindingGroupDeclaration", M.lookup "DataBindingGroupDeclaration" sds)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.TypeSynonymDeclaration", M.lookup "TypeSynonymDeclaration" sds)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.KindDeclaration", M.lookup "KindDeclaration" sds)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.RoleDeclaration", M.lookup "RoleDeclaration" sds)) () in
-  let !_ = trace (show ("###moduleToExternsFile decls.TypeDeclaration", M.lookup "TypeDeclaration" sds)) () in
--}
-  -- let !_ = trace (sShow ("###moduleToExternsFile decls.ValueDeclaration", M.lookup "ValueDeclaration" sds)) () in
-{-
-  let !_ = trace (show ("###moduleToExternsFile exports", exports)) () in
-  let !_ = trace (show ("###moduleToExternsFile renamedIdents", renamedIdents)) () in
-  let !_ = trace (show ("-------")) () in
-  let !_ = trace (show ("###moduleToExternsFile findDeps", findDepsRes)) () in
-  let !_ = trace (show ("###moduleToExternsFile findDepsDB", dbDeps)) () in -- NOTE[drathier]: this is the beginning of the CacheShape data; i.e. what's the shape of this data, according to anyone who wants to use it
-  let !_ = trace (show ("###moduleToExternsFile findDepsCSDB", csdbDeps)) () in -- NOTE[drathier]: this will become the list of things we depend on from other modules, i.e. the things we need to look up, copy in, and diff against the old values to figure out if we should recompile or not
--}
 
   -- ("WARNING: old is empty",ModuleName "B")
   -- TODO[drathier]: type aliases aren't tracked across deps yet; same bug as with the old attempt. Solved by re-exporting the relevant info. It seems like no expr has the type alias type anywhere; maybe type aliases are always lost? They're available in the ast at least, so we can get at them, even if we have to assume everyone depends on all type aliases always, and possibly same for type classes
@@ -1840,8 +1810,6 @@ moduleToExternsFile upstreamDBs (Module ss _comments mn decls (Just exports)) en
           & M.filter (\dbo -> dbo /= (mempty :: DBOpaque))
 
   in
-  -- let !_ = trace (sShow ("###moduleToExternsFile efUpstreamCacheShapes", mn, efUpstreamCacheShapes)) () in
-  -- let !_ = trace (sShow ("###moduleToExternsFile efOurCacheShapes", mn, efOurCacheShapes)) () in
   ExternsFile{..}
   where
   efVersion       = Purserl.versionString

@@ -1,6 +1,6 @@
 module Language.PureScript.CoreFn.Optimizer (optimizeCoreFn) where
 
-import Protolude hiding (Type, moduleName, traceM, State, evalState)
+import Protolude hiding (Type, moduleName, State, evalState)
 import Prelude (error)
 
 import Data.List qualified as List
@@ -23,12 +23,10 @@ import Control.DeepSeq (force)
 import Control.Monad.Trans.RWS.Strict (evalRWST, asks, local, RWST)
 import Control.Monad.State.Strict
 import Data.Text (Text, append, pack)
-import Debug.Trace (traceM)
 import qualified Data.Map.Strict as Map
 import Data.Map (Map)
 import Language.PureScript.CoreFn.Binders (Binder(..))
 import Data.Text qualified as T
-import Debug.Trace qualified as Debug
 
 import Language.PureScript.AST.Literals (Literal(..))
 import Language.PureScript.Erl.CodeGen.AST (Atom(..))
@@ -44,7 +42,6 @@ import qualified Language.PureScript.Constants.Prim as C
 -- CoreFn optimization pass.
 --
 optimizeCoreFn :: Module Ann -> Supply (Module Ann)
--- optimizeCoreFn m = pure m
 optimizeCoreFn m = do
   -- Expand `composeFlippedF`/`>>>` chains into real `Abs`
   -- nodes first, upstream of everything else, so every later pass (arity
@@ -475,7 +472,6 @@ translateBacktrace modu foreignIdents = map transformBinds
   transformExprs e =
     case e of
       App ann@(ss,ann2,Just IsSyntheticApp) fun (Var _ (Qualified (ByModuleName C.M_Backtrace) (Ident backtrace))) | T.isPrefixOf "backtrace" backtrace ->
-        -- Debug.trace (show ("backtrace.transformExprs.hit", e)) $
         let erl a =
               App (ss, ann2, Nothing)
                 (App (ss, ann2, Nothing)
@@ -515,8 +511,7 @@ optimizeModuleDecls modu foreignIdents binds =
     force $
       map (
        renameIdentsAndVars modu
-        ( -- Debug.trace (show ("renameIdentsAndVars-pre", modu)) $
-          Map.fromList $
+        ( Map.fromList $
             map (,())
             (concatMap bindIdents binds <>
             foreignIdents
@@ -525,49 +520,9 @@ optimizeModuleDecls modu foreignIdents binds =
       ) binds
 
   where
-  -- (handleBind, handleExprDefault, handleBinder, _) = traverseCoreFn handleBind handleExpr handleBinder handleCaseAlternative
-  -- (uniqueNamedBinds, uniqueExprs, uniqueBinder, uniqueCase) = traverseCoreFn (p uniqueNamedBinds) (p uniqueExprs) (p uniqueBinder) (p uniqueCase)
   (transformBinds, _, _) = everywhereOnValues identity transformExprs identity
   transformExprs
     = optimizeDataFunctionApply modu
-
-  p f a =
-    do
-      traceM (show a)
-      f a
-{-
-  printExprs x =
-    do
-      traceM (show x)
-      uniqueExprs case x of
-        Let a binds rhs ->
-          do
-            renamedBinds <- mapM regBind binds
-            pure (Let a renamedBinds rhs)
-        Abs a ident rhs ->
-          do
-            rIdent <- renameIdent ident
-            pure (Abs a rIdent rhs)
-        Var a qual ->
-          do
-            rqual <- renameVar qual
-            pure (Var a rqual)
-        Constructor a tname cname idents ->
-          do
-            ridents <- mapM renameIdent idents
-            pure (Constructor a tname cname ridents)
-        _ ->
-          pure x
-  f b =
-    unsafePerformIO $ uniqueNamedBinds b
-    -- case b of
-    --   NonRec _ (Ident "zf") _ ->
-    --     unsafePerformIO $
-    --       uniqueNamedBinds b
-    --   _ ->
-    --     uniqueNamedBinds b
-    --     b
--}
 
 -- | A class method (or the local `M` module's generic wrapper of it) applied
 -- to a known instance of one of the local monads is the instance's own
@@ -635,7 +590,6 @@ optimizeDataFunctionApply modu e =
     (App a (App _ (App _ (Var _ C.I_mapFlipped) (Var _ inst)) xs) f)
       | Just target <- Map.lookup inst functorMaps,
         allowedIn target -> App a (App a (Var a target) f) xs
--- {-
     (App a (Var b fn) (Var c impl)) | C.I_map <- fn, C.I_functorMaybe <- impl -> Var a C.I_maybeMap
     (App a (Var b fn) (Var c impl)) | C.I_map <- fn, C.I_functorEither <- impl -> Var a C.I_eitherMap
     -- (App a (Var b fn) (Var c impl)) | C.I_map <- fn, C.I_functorList <- impl -> Var a C.I_listMap -- TODO[drathier]: impl is typeclassy; reimplement without type class or we'll get an inf loop here
@@ -657,7 +611,6 @@ optimizeDataFunctionApply modu e =
     -- (control_applicative@ps:pure((effect@ps:applicativeEffect())))
     (App a (Var b fn) (Var c impl)) | C.I_pure <- fn, C.I_applicativeEffect <- impl -> Var a C.I_effectPureE
 
--- -}
     _ -> e
   where
     -- Never rewrite into the module being compiled: the instance's own `map = map` style definitions would loop.
@@ -678,11 +631,8 @@ type RenameState = (Int, Map Ident Ident, Map Ident (), Text, Bool)
 lookupIdent :: Ident -> State RenameState Ident
 lookupIdent ident = do
   (_, env, _, prefix, isCtor) <- get
-  -- Debug.trace (show ("CoreFn.Optimizer.lookupIdent Map.lookup Just", ident, env)) $
   -- TODO[drathier]: we'll likely have to either stop returning idents here and only rely on recursion schemes to translate idents after registering them here, or add identity mappings for already translated idents
-  -- Debug.trace (show ("CoreFn.Optimizer.lookupIdent Map.lookup Nothing", prefix, ident, env)) $
   pure $ fromMaybe ident ((if isCtor then Just (Ident (prefix <> runIdent ident)) else Nothing) <|> Map.lookup ident env)
-  -- pure ident
 
 -- Render a per-bind-local counter as a short, rolling letter name: A, B, ..., Z, AA, AB, ...
 -- (bijective base-26, like spreadsheet column names). The counter alone already guarantees
@@ -701,19 +651,15 @@ extendEnv old = do
   (counter, env, ignores, prefix, isCtor) <- get
   if Map.member old ignores
     then
-      -- (\res -> Debug.trace (show ("extendEnv ignored", old, "res", res)) res) <$>
       pure old
     else do
       let new = Ident (counterToLetters counter <> "_" <> runIdent old)
-      -- (\res -> Debug.trace (show ("extendEnv change", old, counter, new, "res", res)) res) <$>
-      -- Debug.traceM (show ("CoreFn.Optimizer.extendEnv", old, new, counter, env))
       put (counter + 1, Map.insert old new env, ignores, prefix, isCtor)
       pure old
 
 
 renameIdentsAndVars :: forall a. NFData a => Show a => ModuleName -> Map Ident () -> Bind a -> Bind a
 renameIdentsAndVars modu topLevelFunctions bind =
-  -- (\res -> Debug.trace (show ("renameIdentsAndVars-after", bind, "res", res)) res) $
   let
     isolated :: forall b. State RenameState b -> State RenameState b
     isolated inner = do
@@ -735,7 +681,6 @@ renameIdentsAndVars modu topLevelFunctions bind =
     -- Rename identifiers at usage sites
     onIdent :: Ident -> State RenameState Ident
     onIdent ident = do
-      -- (\res -> Debug.trace (show ("onIdent", ident, "res", res)) res) <$>
       do
         (_, _, ignores, _, _) <- get
         (if Map.member ident ignores then pure ident else lookupIdent ident)
@@ -743,21 +688,11 @@ renameIdentsAndVars modu topLevelFunctions bind =
     -- Handle binders in CaseAlternatives
     onCaseAlt :: CaseAlternative a -> State RenameState (CaseAlternative a)
     onCaseAlt =
-      -- (\res -> Debug.trace (show ("onCaseAlt", caseAlt, "res", res)) res) <$>
-      -- traverseCaseAlt caseAlt
       pure
-      -- case caseAlt of
-      --   CaseAlternative binders result -> do
-      --     newBinders <- traverse (\binder -> onBinder binder >>= onBinder) binders
-      --     let goResult (Left guards) = Left <$> traverse (\(guard, expr) -> (,) <$> onExpr guard <*> onExpr expr) guards
-      --         goResult (Right expr) = Right <$> onExpr expr
-      --     extendEnv binders newBinders $ CaseAlternative newBinders <$> goResult result
 
     onBind :: Bind a -> State RenameState (Bind a)
     onBind b =
       -- [drathier]: register new idents, and rely on recursion scheme to rename idents according to the new names right afterwards
-      -- (\res -> Debug.trace (show ("onBind", b, "res", res)) res) <$>
-      -- traverseBind =<<
         case b of
           NonRec ann ident expr -> do
             extendEnv ident
@@ -768,8 +703,6 @@ renameIdentsAndVars modu topLevelFunctions bind =
 
     onBinder :: Binder a -> State RenameState (Binder a)
     onBinder binder =
-      -- (\res -> Debug.trace (show ("onBinder", binder, "res", res)) res) <$>
-      -- traverseBinder =<<
         case binder of
           VarBinder ann ident -> do
             extendEnv ident
@@ -781,8 +714,6 @@ renameIdentsAndVars modu topLevelFunctions bind =
 
     onExpr :: Expr a -> State RenameState (Expr a)
     onExpr e =
-      -- (\res -> Debug.trace (show ("onExpr", e, "res", res)) res) <$>
-      -- traverseExpr =<<
         case e of
           Abs a ident expr -> Abs a <$> extendEnv ident <*> pure expr
           _ -> pure e
@@ -908,7 +839,7 @@ renameIdentsAndVars modu topLevelFunctions bind =
     goIdent :: Ident -> State RenameState Ident
     goIdent = onIdent
   in
-  force $ evalState (goBind bind)--(Debug.trace (show ("renameIdentsAndVars-startbind", modu, bind)) $ bind))
+  force $ evalState (goBind bind)
     ( 0
     , Map.empty
     , topLevelFunctions <> Map.fromList (map (,()) (bindIdents bind)) <> unusedVar

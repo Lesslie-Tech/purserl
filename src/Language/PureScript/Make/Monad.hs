@@ -152,10 +152,8 @@ readExternsFile mmemCacheRef path = do
               )
       case mCache of
         Just cache -> do
-          -- caching liftIO $ putStrLn ("readExternsFile cache hit: " <> path)
           return (Just cache)
         Nothing -> do
-          -- caching liftIO $ putStrLn ("readExternsFile cache miss: " <> path)
           mexterns <- readExternsFileImplFromBytes path bytes
           maybeWriteExternsToMemCache mmemCacheRef path mNewHash mexterns
           pure mexterns
@@ -166,7 +164,6 @@ maybeWriteExternsToMemCache mmemCacheRef path mexternsHash mexterns = do
   case mmemCacheRef of
     Nothing -> pure ()
     Just memCacheRef -> do
-      -- caching liftIO $ putStrLn ("readExternsFile cache write: " <> path)
       () <- liftIO $
         case mexternsHash of
           Nothing -> pure ()
@@ -244,7 +241,6 @@ writeTextFile path text = makeIO ("write file: " <> Text.pack path) $ do
 
 writeBinaryFile :: Maybe ExternsMemCache -> FilePath -> ExternsFile -> Make ()
 writeBinaryFile mmemCacheRef path value = do
-  -- caching liftIO $ putStrLn ("writeBinaryFile: " <> path)
   -- Hash the bytes we already serialised in memory instead of writing the
   -- file and then reading it back from disk just to hash it.
   newHash <- makeIO ("write Binary file: " <> Text.pack path) $ do

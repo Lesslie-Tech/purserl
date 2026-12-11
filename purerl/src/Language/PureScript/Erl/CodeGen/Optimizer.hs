@@ -42,8 +42,6 @@ import Language.PureScript.PSString (PSString)
 -- generator calls its own functions without a module and its own foreign imports through `@foreign`.
 -- The rules run on `canonicalizeCalls`, and `localizeCalls` goes back to the code generator's spelling.
 optimize :: OwnModule -> [(Atom, Int)] -> [Erl] -> Supply [Erl]
--- optimize exports es = pure es
--- optimize exports es = pure (Inliner.inline es)
 optimize own exports es = do
   let symbolOf = dictSymbol (Map.fromList [(canonicalAtom own a, s) | (a, s) <- mapMaybe topLevelDict es])
   es

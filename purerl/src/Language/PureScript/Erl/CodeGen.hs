@@ -479,7 +479,6 @@ moduleToErl' cgEnv@(CodegenEnvironment env explicitArities uncurriedOnlyTyped is
           fun = curriedLambda body' args
       fident <- fmap (Ident . ("f" <>) . T.pack . show) fresh
       let var = Qualified P.ByNullSourcePos fident
-          -- wrap e = EBlock [EVarBind (identToVar fident) fun, e]
           wrap = ELet (EVarBind (identToVar fident) fun)
       (idents, erl, env) <- generateFunctionOverloads False Nothing (ssAnn nullSourceSpan) ident (Atom Nothing $ runIdent' ident) (Var (ssAnn nullSourceSpan) var) wrap
       let combinedTEnv = M.union env (maybe M.empty snd ffiTyEnv)

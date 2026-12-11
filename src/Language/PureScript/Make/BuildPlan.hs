@@ -180,27 +180,7 @@ markComplete2
   -> BuildJobResult
   -> Make ()
 markComplete2 ma@MakeActions{..} buildPlan moduleName oldExt result = do
---  liftBase $ putStrLn $ case result of
---      BuildJobSucceeded _ _ ->
---        "### CS.BuildJobSucceeded[" <> T.unpack (runModuleName moduleName) <> "]"
---      BuildJobFailed _ ->
---        "### CS.BuildJobFailed[" <> T.unpack (runModuleName moduleName) <> "]"
---      BuildJobSkipped ->
---        "### CS.BuildJobSkipped[" <> T.unpack (runModuleName moduleName) <> "]"
-
-  --(_,oldExt) <- fetchMissingExtern () ma buildPlan moduleName
   let cfa = getCacheFilesAvailable buildPlan moduleName
---  (case result of
---    BuildJobFailed _ -> pure ()
---    BuildJobSkipped -> pure ()
---    BuildJobSkippedFullCacheHit -> pure ()
---    BuildJobSucceeded _ newExt -> do
---      progress $ CompileMeta (T.pack $ show ("-- BP.externsDiff[" <> runModuleName moduleName <> "]", ("eq?", Just newExt == oldExt), ("serialise-eq?", Just (serialise newExt) == fmap serialise oldExt), ("serialise-opaque-eq?", serialiseDbEq newExt oldExt)))
---      progress $ CompileMeta (T.pack $ show ("-- BP.externsDiff[" <> runModuleName moduleName <> "]New", Just newExt))
---      progress $ CompileMeta (T.pack $ show ("-- BP.externsDiff[" <> runModuleName moduleName <> "]Old", oldExt))
---
---      pure ()
---    )
   putMVar
     (fromMaybe (internalError (show ("BuildPlan: bpCacheResult mvar not found for module", moduleName))) $ M.lookup moduleName (bpCacheResult buildPlan))
 

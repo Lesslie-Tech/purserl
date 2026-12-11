@@ -186,29 +186,9 @@ inlineCommonValuesTopDown expander = everywhereOnErlTopDown convert
     convert expr =
       case expander expr of
 
---        EApp _ (EFun1 Nothing var1 (EApp _ (EFun1 Nothing var2 (EApp _ (EFun1 Nothing var3 (EApp _ (EFun1 Nothing var4 (EApp _ (EFun1 Nothing var5 body) [arg5])) [arg4])) [arg3])) [arg2])) [arg1] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, EVarBind var3 arg3, EVarBind var4 arg4, EVarBind var5 arg5, convert body]
---        EApp _ (EFun1 Nothing var1 (EApp _ (EFun1 Nothing var2 (EApp _ (EFun1 Nothing var3 (EApp _ (EFun1 Nothing var4 body) [arg4])) [arg3])) [arg2])) [arg1] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, EVarBind var3 arg3, EVarBind var4 arg4, convert body]
---        EApp _ (EFun1 Nothing var1 (EApp _ (EFun1 Nothing var2 (EApp _ (EFun1 Nothing var3 body) [arg3])) [arg2])) [arg1] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, EVarBind var3 arg3, convert body]
---        EApp _ (EFun1 Nothing var1 (EApp _ (EFun1 Nothing var2 body) [arg2])) [arg1] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, convert body]
---        EApp _ (EFun1 Nothing var1 body) [arg1] -> EBlock [EVarBind var1 arg1, convert body]
 
---        EApp _ (EApp _ (EApp _ (EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 (EFun1 Nothing var3 (EFun1 Nothing var4 (EFun1 Nothing var5 body))))) [arg5]) [arg4]) [arg3]) [arg2]) [arg1] -> replaceIdents [(var1, arg1), (var2, arg2), (var3, arg3), (var4, arg4), (var5, arg5)] (convert body)
---        EApp _ (EApp _ (EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 (EFun1 Nothing var3 (EFun1 Nothing var4 body)))) [arg4]) [arg3]) [arg2]) [arg1] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, EVarBind var3 arg3, EVarBind var4 arg4, convert body]
---        EApp _ (EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 (EFun1 Nothing var3 body))) [arg3]) [arg2]) [arg1] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, EVarBind var3 arg3, convert body]
---        EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 body)) [arg2]) [arg1] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, convert body]
---        EApp _ (EFun1 Nothing var1 body) [arg1] -> EBlock [EVarBind var1 arg1, convert body]
 
         EApp _ (EFun0 _ body) [] -> body
-
-{-
-        -- [drathier]: needlessly _@123-wrapped top-level functions, take the inner var and use that instead of the _@123 var.
-        -- TODO[drathier]: perf: these only ever apply at top-level, so no need to check for them while recursing. They won't apply for let-bound functions either, as EFunctionDef is only valid at top-level. Otherwise it's an EFunFull.
-        EFunctionDef mType mSS name [EVar var1a, EVar var2a, EVar var3a, EVar var4a, EVar var5a] (EApp _ (EApp _ (EApp _ (EApp _ (EApp _ (EFun1 Nothing var1i (EFun1 Nothing var2i (EFun1 Nothing var3i (EFun1 Nothing var4i (EFun1 Nothing var5i body))))) [EVar var1b]) [EVar var2b]) [EVar var3b]) [EVar var4b]) [EVar var5b]) | var1a == var1b, var2a == var2b, var3a == var3b, var4a == var4b, var5a == var5b -> EFunctionDef mType mSS name [EVar var1i, EVar var2i, EVar var3i, EVar var4i, EVar var5i] (letBindIdents [(var1a, EVar var1i), (var1b, EVar var1i), (var2a, EVar var2i), (var2b, EVar var2i), (var3a, EVar var3i), (var3b, EVar var3i), (var4a, EVar var4i), (var4b, EVar var4i), (var5a, EVar var5i), (var5b, EVar var5i)] body) -- TODO[drathier]: this clause is untested, only tested 1-3 args
-        EFunctionDef mType mSS name [EVar var1a, EVar var2a, EVar var3a, EVar var4a] (EApp _ (EApp _ (EApp _ (EApp _ (EFun1 Nothing var1i (EFun1 Nothing var2i (EFun1 Nothing var3i (EFun1 Nothing var4i body)))) [EVar var1b]) [EVar var2b]) [EVar var3b]) [EVar var4b]) | var1a == var1b, var2a == var2b, var3a == var3b, var4a == var4b -> EFunctionDef mType mSS name [EVar var1i, EVar var2i, EVar var3i, EVar var4i] (letBindIdents [(var1a, EVar var1i), (var1b, EVar var1i), (var2a, EVar var2i), (var2b, EVar var2i), (var3a, EVar var3i), (var3b, EVar var3i), (var4a, EVar var4i), (var4b, EVar var4i)] body) -- TODO[drathier]: this clause is untested, only tested 1-3 args
-        EFunctionDef mType mSS name [EVar var1a, EVar var2a, EVar var3a] (EApp _ (EApp _ (EApp _ (EFun1 Nothing var1i (EFun1 Nothing var2i (EFun1 Nothing var3i body))) [EVar var1b]) [EVar var2b]) [EVar var3b]) | var1a == var1b, var2a == var2b, var3a == var3b -> EFunctionDef mType mSS name [EVar var1i, EVar var2i, EVar var3i] (letBindIdents [(var1a, EVar var1i), (var1b, EVar var1i), (var2a, EVar var2i), (var2b, EVar var2i), (var3a, EVar var3i), (var3b, EVar var3i)] body)
-        EFunctionDef mType mSS name [EVar var1a, EVar var2a] (EApp _ (EApp _ (EFun1 Nothing var1i (EFun1 Nothing var2i body)) [EVar var1b]) [EVar var2b]) | var1a == var1b, var2a == var2b -> EFunctionDef mType mSS name [EVar var1i, EVar var2i] (letBindIdents [(var1a, EVar var1i), (var1b, EVar var1i), (var2a, EVar var2i), (var2b, EVar var2i)] body)
-        EFunctionDef mType mSS name [EVar var1a] (EApp _ (EFun1 Nothing var1i body) [EVar var1b]) | var1a == var1b -> EFunctionDef mType mSS name [EVar var1i] (letBindIdents [(var1a, EVar var1i), (var1b, EVar var1i)] body)
--}
 
         -- [drathier]: immediately called funs, let-bind their vars
         EApp _ (EApp _ (EApp _ (EApp _ (EApp _ (EApp _ (EApp _ (EApp _ (EFun1 _ var1 (EFun1 _ var2 (EFun1 _ var3 (EFun1 _ var4 (EFun1 _ var5 (EFun1 _ var6 (EFun1 _ var7 (EFun1 _ var8 body)))))))) [arg1]) [arg2]) [arg3]) [arg4]) [arg5]) [arg6]) [arg7] ) [arg8] -> letBindIdents [(var1, arg1), (var2, arg2), (var3, arg3), (var4, arg4), (var5, arg5), (var6, arg6), (var7, arg7), (var8, arg8)] body
@@ -219,24 +199,6 @@ inlineCommonValuesTopDown expander = everywhereOnErlTopDown convert
         EApp _ (EApp _ (EApp _ (EFun1 _ var1 (EFun1 _ var2 (EFun1 _ var3 body))) [arg1]) [arg2]) [arg3] -> letBindIdents [(var1, arg1), (var2, arg2), (var3, arg3)] body
         EApp _ (EApp _ (EFun1 _ var1 (EFun1 _ var2 body)) [arg1]) [arg2] -> letBindIdents [(var1, arg1), (var2, arg2)] body
         EApp _ (EFun1 _ var1 body) [arg1] -> letBindIdents [(var1, arg1)] body
-
---        EApp _ (EApp _ (EApp _ (EApp _ (EApp _ (EFun1 _ var1 (EFun1 _ var2 (EFun1 _ var3 (EFun1 _ var4 (EFun1 _ var5 body))))) [arg1]) [arg2]) [arg3]) [arg4]) [arg5] -> replaceIdents [(var1, arg1), (var2, arg2), (var3, arg3), (var4, arg4), (var5, arg5)] body
---        EApp _ (EApp _ (EApp _ (EApp _ (EFun1 _ var1 (EFun1 _ var2 (EFun1 _ var3 (EFun1 _ var4 body)))) [arg1]) [arg2]) [arg3]) [arg4] -> replaceIdents [(var1, arg1), (var2, arg2), (var3, arg3), (var4, arg4)] body
---        EApp _ (EApp _ (EApp _ (EFun1 _ var1 (EFun1 _ var2 (EFun1 _ var3 body))) [arg1]) [arg2]) [arg3] -> replaceIdents [(var1, arg1), (var2, arg2), (var3, arg3)] body
---        EApp _ (EApp _ (EFun1 _ var1 (EFun1 _ var2 body)) [arg1]) [arg2] -> replaceIdents [(var1, arg1), (var2, arg2)] body
---        EApp _ (EFun1 _ var1 body) [arg1] -> replaceIdents [(var1, arg1)] body
-
-        -- [drathier]: technically the `Just _` version might not be safe, but at time of writing that the function name is never used. TODO[drathier]: change guard code gen to generate anonymous functions instead of functions named `GUARD`.
---        EApp _ (EApp _ (EApp _ (EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 (EFun1 Nothing var3 (EFun1 Nothing var4 (EFun1 Nothing var5 body))))) [arg1]) [arg2]) [arg3]) [arg4]) [arg5] -> replaceIdents [(var1, arg1), (var2, arg2), (var3, arg3), (var4, arg4), (var5, arg5)] body
---        EApp _ (EApp _ (EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 (EFun1 Nothing var3 (EFun1 Nothing var4 body)))) [arg1]) [arg2]) [arg3]) [arg4] -> replaceIdents [(var1, arg1), (var2, arg2), (var3, arg3), (var4, arg4)] body
---        EApp _ (EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 (EFun1 Nothing var3 body))) [arg1]) [arg2]) [arg3] -> replaceIdents [(var1, arg1), (var2, arg2), (var3, arg3)] body
---        EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 body)) [arg1]) [arg2] -> replaceIdents [(var1, arg1), (var2, arg2)] body
---        EApp _ (EFun1 Nothing var1 body) [arg1] -> replaceIdents [(var1, arg1)] body
-
-
-        -- TODO[drathier]: occours check needed here or not? yes
-        -- EFunctionDef _ _ _ vars (EApp _ body args) | map EVar vars == args -> body
-        -- [drathier]: Skipping because it traverses body: -- EFunFull _ [(EFunBinder vars, (EApp _ body args))] | not (isEAtomLiteral body), vars == args, isAnyMentioned (concatMap varsInExpr vars) (varsInExpr body) == False -> body
 
         EApp _ (EAtomLiteral (Atom (Just "maps") "get")) [EAtomLiteral key, EMapLiteral fields] | Just v <- findKey (runAtom key) fields -> v
         -- EMapLiteral fields | Just rhs <- allFieldsAreMapGetSame Nothing fields -> rhs -- [drathier]: this optimization broke prod
@@ -250,11 +212,6 @@ inlineCommonValuesTopDown expander = everywhereOnErlTopDown convert
         -- EFunctionDef Nothing (Just ss) (Atom Nothing "eqNewtypeRep_156") [] (EAtomLiteral (Atom Nothing "eqNewtypeRep_156")),
 
 -- TODO[drathier]: replace this pattern match with pattern unwrapping? i.e. replace EFun1 EVar with FunDef EBind?
---        EApp _ (EApp _ (EApp _ (EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 (EFun1 Nothing var3 (EFun1 Nothing var4 (EFun1 Nothing var5 body))))) [arg1]) [arg2]) [arg3]) [arg4]) [arg5] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, EVarBind var3 arg3, EVarBind var4 arg4, EVarBind var5 arg5, body]
---        EApp _ (EApp _ (EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 (EFun1 Nothing var3 (EFun1 Nothing var4 body)))) [arg1]) [arg2]) [arg3]) [arg4] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, EVarBind var3 arg3, EVarBind var4 arg4, body]
---        EApp _ (EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 (EFun1 Nothing var3 body))) [arg1]) [arg2]) [arg3] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, EVarBind var3 arg3, body]
---        EApp _ (EApp _ (EFun1 Nothing var1 (EFun1 Nothing var2 body)) [arg1]) [arg2] -> EBlock [EVarBind var1 arg1, EVarBind var2 arg2, body]
---        EApp _ (EFun1 Nothing var1 body) [arg1] -> EBlock [EVarBind var1 arg1, body]
 
 
         -- EApp _ (EFunFull Nothing [(EFunBinder [pat1], body)]) [arg1] -> EBlock [EBind pat1 arg1, convert body]
@@ -266,7 +223,6 @@ specialize = everywhereOnErl onErl
   where
     onErl :: Erl -> Erl
     onErl expr =
-      -- Debug.trace (show ("specialize.any", expr)) $
       case expr of
         -- NOTE[drathier]: type class instance apply is sometimes RegularApp and sometimes SyntheticApp for whatever currently unknown reason, so we're matching both here
         -- INVARIANT[drathier]: CSE has to let these through for us to get the chance to specialize them here. See purescript/src/Language/PureScript/CoreFn/CSE.hs:optimizeCommonSubexpressions.shouldFloatExpr
@@ -292,9 +248,6 @@ specialize = everywhereOnErl onErl
         EApp3 "data_ring@ps" "sub" "data_ring@ps" inst a b | isInst inst "ringInt" -> EBinary Subtract a b
 
         -- NOTE[drathier]: euclidian int div is not the same as erlang int div. The translation between them is quite complex, see data_euclideanRing@foreign.
-        -- EApp1 "data_euclideanRing@ps" "div" "data_euclideanRing@ps" inst a b | isInst inst "euclideanRingInt" -> EBinary IDivide a b
-        -- EApp2 "data_euclideanRing@ps" "div" "data_euclideanRing@ps" inst a b | isInst inst "euclideanRingInt" -> EBinary IDivide a b
-        -- EApp3 "data_euclideanRing@ps" "div" "data_euclideanRing@ps" inst a b | isInst inst "euclideanRingInt" -> EBinary IDivide a b
         EApp1 "data_ord@ps" "lessThan" "data_ord@ps" inst a b | isInst inst "ordInt" -> EBinary LessThan a b
         EApp2 "data_ord@ps" "lessThan" "data_ord@ps" inst a b | isInst inst "ordInt" -> EBinary LessThan a b
         EApp3 "data_ord@ps" "lessThan" "data_ord@ps" inst a b | isInst inst "ordInt" -> EBinary LessThan a b
@@ -869,11 +822,7 @@ ordInt = (EC.dataOrd, snd C.P_ordInt)
 ordString :: forall a b. (IsString a, IsString b, Eq b) => (a, b)
 ordString = (EC.dataOrd, snd C.P_ordString)
 
--- semigroupString :: forall a b. (IsString a, IsString b, Eq b) => (a, b)
--- semigroupString = (EC.dataSemigroup, snd $ C.P_semigroupString)
 
--- semigroupoidFn :: forall a b. (IsString a, IsString b, Eq b) => (a, b)
--- semigroupoidFn = (EC.controlSemigroupoid, snd $ C.P_semigroupoidFn)
 
 opAdd :: forall a b. (IsString a, IsString b, Eq b) => (a, b)
 opAdd = (EC.dataSemiring, snd C.P_add)
