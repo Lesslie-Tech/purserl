@@ -20,7 +20,6 @@ module Language.PureScript.Json
   , encode
   , encodeText
   , decodeText
-  , eitherDecodeStrict
   ) where
 
 import Prelude
@@ -29,7 +28,6 @@ import Control.Applicative (Alternative(..))
 import Control.Monad (MonadPlus)
 import Control.Monad.Fail qualified as Fail
 import Data.Bifunctor (first)
-import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as BL
 import Data.Char (chr, isDigit, isHexDigit, isSpace, ord, digitToInt)
 import Data.List.NonEmpty (NonEmpty)
@@ -39,8 +37,6 @@ import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
-import Data.Text.Encoding.Error (lenientDecode)
 import Data.Text.Lazy qualified as TL
 import Data.Text.Lazy.Builder qualified as TB
 import Data.Text.Lazy.Encoding qualified as TLE
@@ -242,10 +238,6 @@ encodeString t = "\"" <> T.foldr (\c rest -> escape c <> rest) mempty t <> "\""
 
 decodeText :: FromJSON a => Text -> Either String a
 decodeText t = parseDocument t >>= runParser . parseJSON
-
--- | Decodes from UTF-8.
-eitherDecodeStrict :: FromJSON a => BS.ByteString -> Either String a
-eitherDecodeStrict = decodeText . TE.decodeUtf8With lenientDecode
 
 type Scan a = Text -> Either String (a, Text)
 

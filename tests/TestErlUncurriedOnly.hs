@@ -22,7 +22,7 @@ import Language.PureScript.Environment
     makeTypeClassData,
     tyInt,
   )
-import Language.PureScript.Erl.CodeGen (buildCodegenEnvironment, isUncurriedOnly)
+import Language.PureScript.Erl.CodeGen (CodegenEnvironment (..), buildCodegenEnvironment)
 import Language.PureScript.Names (Ident (..), ModuleName (..), ProperName (..), Qualified (..), QualifiedBy (..))
 import Language.PureScript.Types (srcConstraint, srcConstrainedType)
 import System.Directory (createDirectoryIfMissing, removePathForcibly)
@@ -57,7 +57,8 @@ env =
 spec :: Spec
 spec = do
   describe "isUncurriedOnly" $ do
-    let uncurried = isUncurriedOnly (buildCodegenEnvironment env) . qual
+    let CodegenEnvironment _ _ isUncurriedOnly _ = buildCodegenEnvironment env
+        uncurried = isUncurriedOnly . qual
 
     it "applies to a function of several arguments" $ uncurried "two" `shouldBe` True
     it "applies to a function of one argument" $ uncurried "one" `shouldBe` True

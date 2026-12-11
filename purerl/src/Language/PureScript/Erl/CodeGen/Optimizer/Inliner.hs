@@ -937,9 +937,6 @@ erlangIntegerToBinary = EAtomLiteral (Atom (Just "erlang") "integer_to_binary")
 erlangListsMap :: Erl
 erlangListsMap = EAtomLiteral (Atom (Just "lists") "map")
 
-erlangMapsFind :: Erl
-erlangMapsFind = EAtomLiteral (Atom (Just "maps") "find")
-
 -- | The arguments of a call to a module function, whether it was emitted as
 -- `m:f(a, b)`, `m:f()(a)(b)` or a mix of the two.
 flattenCall :: Erl -> Maybe ((Text, Text), [Erl])

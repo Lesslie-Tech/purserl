@@ -44,12 +44,6 @@ showAssoc Infixl = "infixl"
 showAssoc Infixr = "infixr"
 showAssoc Infix  = "infix"
 
-readAssoc :: String -> Associativity
-readAssoc "infixl" = Infixl
-readAssoc "infixr" = Infixr
-readAssoc "infix"  = Infix
-readAssoc _ = internalError "readAssoc: no parse"
-
 -- |
 -- Fixity data for infix operators
 --

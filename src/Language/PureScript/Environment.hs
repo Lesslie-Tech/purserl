@@ -307,10 +307,6 @@ instance Binary DataDeclType where
     1 -> pure Newtype
     n -> fail ("Binary DataDeclType: invalid tag " <> show n)
 
-showDataDeclType :: DataDeclType -> Text
-showDataDeclType Data = "data"
-showDataDeclType Newtype = "newtype"
-
 -- | Kind of ground types
 kindType :: SourceType
 kindType = srcTypeConstructor C.Type

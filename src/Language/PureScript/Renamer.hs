@@ -244,14 +244,6 @@ renameAliasing vs aliased (CaseAlternative bs v) = newScope $ do
   for_' xs f = mapM_ f xs
 
 -- |
--- Renames within case alternatives.
---
-renameInCaseAlternative :: CaseAlternative Ann -> Rename (CaseAlternative Ann)
-renameInCaseAlternative (CaseAlternative bs v) = newScope $
-  CaseAlternative <$> traverse renameInBinder bs
-                  <*> eitherM (traverse (pairM renameInValue renameInValue)) renameInValue v
-
--- |
 -- Renames within binders.
 --
 renameInBinder :: Binder a -> Rename (Binder a)

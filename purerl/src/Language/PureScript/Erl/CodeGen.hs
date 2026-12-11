@@ -6,10 +6,9 @@ module Language.PureScript.Erl.CodeGen
   ( module AST,
     moduleToErl,
     buildCodegenEnvironment,
-    CodegenEnvironment,
+    CodegenEnvironment (..),
     FnArity (..),
     instanceArities,
-    isUncurriedOnly,
     fuseHead,
   )
 where
@@ -203,10 +202,6 @@ instanceArities env =
 type UncurriedOnly = Qualified Ident -> Bool
 
 data CodegenEnvironment = CodegenEnvironment E.Environment (M.Map (Qualified Ident) FnArity) UncurriedOnly (Qualified Ident -> Bool)
-
--- | Whether a name from the environment only exists in its uncurried form.
-isUncurriedOnly :: CodegenEnvironment -> Qualified Ident -> Bool
-isUncurriedOnly (CodegenEnvironment _ _ uncurriedOnly _) = uncurriedOnly
 
 buildCodegenEnvironment :: E.Environment -> CodegenEnvironment
 buildCodegenEnvironment env = CodegenEnvironment env (explicitArities `M.union` instanceArities env) uncurriedOnly classMember

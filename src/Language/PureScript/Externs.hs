@@ -803,32 +803,6 @@ csdbPutType =
        }
    )
 
-csdbPutTypeOp :: Qualified (OpName 'TypeOpName) -> CS ()
-csdbPutTypeOp =
-  csdbPutHelper
-   (\v refTypeOp ->
-      v {
-        _referencedTypeOp =
-         M.insert
-          refTypeOp
-          ()
-          (_referencedTypeOp v)
-       }
-   )
-
-csdbPutTypeClass :: Qualified (ProperName 'ClassName) -> CS ()
-csdbPutTypeClass =
-  csdbPutHelper
-   (\v refTypeClass ->
-      v {
-        _referencedTypeClass =
-         M.insert
-          refTypeClass
-          ()
-          (_referencedTypeClass v)
-       }
-   )
-
 csdbPutIdent :: Qualified Ident -> CS ()
 csdbPutIdent =
   csdbPutHelper
